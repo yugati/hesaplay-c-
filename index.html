@@ -41033,7 +41033,7 @@ function slinkUrl(l){ return SLINK_ADRES+'/s/'+encodeURIComponent(l.token); }
 function slinkBul(id){ return (SLINK.linkler||[]).find(x=>x.id===id)||null; }
 function slinkAcik(l){ return !l.iptal && Number(l.bitis)>Date.now(); }
 function slinkBekleyen(){ return (SLINK.gonderimler||[]).filter(g=>g.durum==='bekliyor'); }
-function slinkBaslik(x){ return `${fmtDate(x.tarih)} · ${x.bina} · ${x.vardiya}`; }
+function slinkBaslik(x){ const g=slinkGunler(x); return `${g.length>1?fmtDate(g[0])+' – '+fmtDate(g[g.length-1])+' ('+g.length+' gün)':fmtDate(x.tarih)} · ${x.bina} · ${x.vardiya}`; }
 // linkin sartnameleri: 'sartlar' (coklu secim) ya da ilk surumdeki tek 'sart'
 function slinkSartlar(x){ return Array.isArray(x.sartlar)?x.sartlar:(x.sart?[x.sart]:[]); }
 function slinkAlt(x){ const s=slinkSartlar(x);
@@ -41305,8 +41305,20 @@ function slinkAdamYaz(v){
 }
 function slinkTarihDegis(v){
   const y=SLINK.yeni; if(!y) return;
-  y.tarih=v; slinkGyUygula(); slinkGySonrasi();
+  y.tarih=v; if(y.tarihSon&&y.tarihSon<v) y.tarihSon=''; slinkGyUygula(); slinkGySonrasi(); slinkModalCiz(true);
 }
+/* COK GUNLU LINK: son tarih secilirse tarih..tarihSon ardisik gunler tek linkte (sunucu MAX_GUN=14).
+   Linki acan kisi gunu secip sirayla doldurur; her gonderim kendi tarihini tasir, onayda o gunun
+   Saha Kaydi formu acilir. Gecerlilik secimi anlamsizlasir - sunucu son gunun ertesi gunu sonunu alir. */
+function slinkGunSayisi(y){ if(!y||!y.tarihSon||y.tarihSon<=y.tarih) return 1; return Math.round((Date.parse(y.tarihSon+'T00:00:00Z')-Date.parse(y.tarih+'T00:00:00Z'))/86400000)+1; }
+function slinkTarihSonDegis(v){
+  const y=SLINK.yeni; if(!y) return;
+  if(v&&v<y.tarih){ toast('Son tarih ilk tarihten önce olamaz','err'); v=''; }
+  y.tarihSon=v||'';
+  if(slinkGunSayisi(y)>14){ toast('Bir link en fazla 14 günü kapsayabilir','err'); y.tarihSon=''; }
+  slinkModalCiz(true);
+}
+function slinkGunler(x){ return Array.isArray(x.tarihler)&&x.tarihler.length?x.tarihler:[x.tarih]; }
 function slinkVardiyaDegis(v){
   const y=SLINK.yeni; if(!y) return;
   y.vardiya=v; slinkGyUygula(); slinkGySonrasi();
@@ -41344,7 +41356,7 @@ function slinkGyHtml(y,o){
 }
 function slinkYeniAc(){
   const binalar=binaOptsFor('');
-  SLINK.yeni={tarih:rISO(Date.now()), vardiya:VARDIYALAR[0], bina:binalar[0]||'', cat:'', ekip:'', sartlar:[], katId:'', dolduran:'', dolduranElle:false, adam:'', gySec:[], gyKaynak:'', sure:'6s', stokDus:true, catOto:false, sartOto:false, katOto:false, gyOto:false};
+  SLINK.yeni={tarih:rISO(Date.now()), tarihSon:'', vardiya:VARDIYALAR[0], bina:binalar[0]||'', cat:'', ekip:'', sartlar:[], katId:'', dolduran:'', dolduranElle:false, adam:'', gySec:[], gyKaynak:'', sure:'6s', stokDus:true, catOto:false, sartOto:false, katOto:false, gyOto:false};
   SLINK.gorunum='yeni'; slinkModalCiz(true);
 }
 /* DOLDURACAK KISI: secilen ekibe atanmis kullanicilar (Kullanici Yonetimi > Ekip; app_settings >
@@ -41439,6 +41451,8 @@ function slinkYeniHtml(){
     <p class="t-meta" style="margin-bottom:12px;line-height:1.55">Linki açan kişi hesap açmadan bu seçime ait kalemleri görür, miktar girip gönderir. Gönderilenler burada onayınıza düşer; siz kabul edene kadar rapora ve stoğa işlenmez. Link seçtiğiniz <b>geçerlilik süresi</b> boyunca açık kalır; istediğiniz an iptal edebilirsiniz.</p>
     <div class="frow two"><div><label>Tarih *</label><input type="date" value="${esc(y.tarih)}" onchange="slinkTarihDegis(this.value)"></div>
       <div><label>Vardiya *</label><select onchange="slinkVardiyaDegis(this.value)">${VARDIYALAR.map(v=>opt(v,v,y.vardiya===v)).join('')}</select></div></div>
+    <div class="frow two"><div><label>Son tarih <span class="t-meta" style="text-transform:none;letter-spacing:0">(birden fazla gün için)</span></label><input type="date" value="${esc(y.tarihSon||'')}" min="${esc(y.tarih)}" onchange="slinkTarihSonDegis(this.value)"></div>
+      <div class="t-meta" style="align-self:end;line-height:1.45;padding-bottom:6px">${slinkGunSayisi(y)>1?`<b>${slinkGunSayisi(y)} günlük link</b>: linki açan kişi günleri sırayla seçip doldurur, her gün ayrı gönderim olarak onaya düşer. Link son günün ertesi günü sonuna kadar açık kalır.`:'Boş bırakılırsa tek günlük link. Son tarih seçilirse aradaki her gün tek linkle sırayla doldurulur (en çok 14 gün).'}</div></div>
     <div class="frow two"><div><label>Bina *</label><select onchange="slinkYeniSet('bina',this.value)">${binaOptsFor(y.bina).map(b=>opt(b,b,y.bina===b)).join('')}</select></div>
       <div><label>Bölüm *</label><select onchange="slinkYeniSet('cat',this.value)">${opt('','- bölüm seçin -',!y.cat)}${(DB.proje.sections||[]).map(s=>opt(s,s,y.cat===s)).join('')}</select></div></div>
     ${slinkSablonHtml(y)}
@@ -41450,7 +41464,7 @@ function slinkYeniHtml(){
     <div class="frow"><label>Adam sayısını Günlük Yazı'dan al <span class="t-meta" style="text-transform:none;letter-spacing:0">(birden fazla başlık seçilebilir)</span></label><div class="slink-gy" id="slinkGy">${slinkGyAlanHtml(y)}</div></div>
     <div class="frow"><label>Şartnameler <span class="t-meta" style="text-transform:none;letter-spacing:0">(birden fazla seçilebilir)</span></label>${sartAlani}</div>
     <div class="frow two"><div><label>Kat</label><select onchange="slinkKatSec(this.value)">${opt('',kats.length?'- linki açan kişi her kalemde seçsin -':'- binada kat tanımı yok -',!y.katId)}${kats.map(k=>opt(k.id,k.name+(k.kot!=null&&k.kot!==''?' ('+k.kot+')':''),y.katId===k.id)).join('')}</select></div>
-      <div><label>Geçerlilik</label><select onchange="SLINK.yeni.sure=this.value">${SLINK_SURELER.map(([v,t])=>opt(v,t,y.sure===v)).join('')}</select></div></div>
+      <div><label>Geçerlilik</label>${slinkGunSayisi(y)>1?`<select disabled title="Çok günlü link son günün ertesi günü sonuna kadar açık kalır"><option>Son günün ertesi günü sonuna kadar</option></select>`:`<select onchange="SLINK.yeni.sure=this.value">${SLINK_SURELER.map(([v,t])=>opt(v,t,y.sure===v)).join('')}</select>`}</div></div>
     <label class="rapor-stock-check"><input type="checkbox" ${y.stokDus?'checked':''} onchange="SLINK.yeni.stokDus=this.checked"> Stoktan düş (kabul edilince işlenen miktarlar stoktan azaltılsın)</label>
     ${ozet}
   </div>
@@ -41471,6 +41485,7 @@ async function slinkOlustur(){
     // gySec/gyKaynak formun Gunluk Yazi seciminin durumu. Zorunlu modda (adamGy) linke yazilir:
     // onayda Saha Kaydi formuna geri gelir; secilmediyse linki acana adam sorulmaz
     const {gySec, gyKaynak, catOto, sartOto, katOto, gyOto, ...gonder}=y;
+    if(!gonder.tarihSon||gonder.tarihSon<=gonder.tarih) delete gonder.tarihSon;
     const z=adamGyZorunlu();
     const r=await sbSahaLinkIslem({op:'olustur', ...gonder, dolduran:y.dolduran.trim(), adam:adam===''?'':Number(adam),
       ...(z?{adamGy:true, gySec:gySec.slice(), gyKaynak:gyKaynak||''}:{})});
@@ -41492,7 +41507,7 @@ function slinkSonucHtml(){
   </div>
   <div class="modal-foot"><button class="btn btn-ghost" onclick="slinkListeyeDon()">Listeye Dön</button><button class="btn btn-add" onclick="slinkYeniAc()">${icoPlus()} Yeni Link</button></div>`;
 }
-function slinkMesaj(l){ return `Günlük saha raporu - ${fmtDate(l.tarih)} ${l.vardiya}\n${l.bina} · ${l.cat} · ${shortEkip(l.ekip)}\nİşlenen miktarları girmek için:\n${slinkUrl(l)}`; }
+function slinkMesaj(l){ const g=slinkGunler(l); return `Günlük saha raporu - ${g.length>1?fmtDate(g[0])+' - '+fmtDate(g[g.length-1])+' ('+g.length+' gün, sırayla doldurun)':fmtDate(l.tarih)} ${l.vardiya}\n${l.bina} · ${l.cat} · ${shortEkip(l.ekip)}\nİşlenen miktarları girmek için:\n${slinkUrl(l)}`; }
 function slinkWhatsapp(id){ const l=slinkBul(id); if(!l) return; window.open('https://wa.me/?text='+encodeURIComponent(slinkMesaj(l)),'_blank','noopener'); }
 async function slinkIptal(id){
   const l=slinkBul(id); if(!l) return;

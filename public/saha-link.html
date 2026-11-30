@@ -71,6 +71,16 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--sans)}
 .kunye dt{font-size:11px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
 .kunye dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
 .kunye dd.mono{font-size:12.5px}
+/* COK GUNLU LINK: gun seridi - sirayla doldurulur, gonderim yapilan gun tikli gorunur */
+.gunler{margin:12px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.gunler .g-bas{font-size:11px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+.gunler .g-liste{display:flex;flex-wrap:wrap;gap:6px}
+.gunler button{appearance:none;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:7px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:72px}
+.gunler button small{font-size:10.5px;font-weight:500;color:var(--mute)}
+.gunler button.secili{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber) inset}
+.gunler button.dolu{border-color:var(--green)}
+.gunler button.dolu small{color:var(--green)}
+.gunler .g-not{margin:8px 0 0;font-size:12px;color:var(--mute)}
 .bitis{display:flex;align-items:center;gap:6px;margin:10px 2px 0;font-size:12.5px;color:var(--mute)}
 .bitis svg{width:14px;height:14px;flex-shrink:0}
 
@@ -238,6 +248,23 @@ function tarihYaz(iso) {
 // miktar kutusunun ekindeki kisa birim: iki dilli birimin ("шт. / pcs") son parcasi - tam hali
 // kalem bilgisinde ve onay listesinde gorunur
 function birimKisa(b) { const p = String(b || '').split('/'); return p[p.length - 1].trim() || String(b || ''); }
+// COK GUNLU LINK: linkin gunleri; secili gun S.tarih. Sirayla doldurma: baslangicta gonderim
+// yapilmamis ILK gun secili gelir, gonderimden sonra bir sonraki bos gune gecilir.
+function gunler() { return (V.link.tarihler && V.link.tarihler.length) ? V.link.tarihler : [V.link.tarih]; }
+function cokGun() { return gunler().length > 1; }
+function gunSayisi(t) { return (V.gunSayac && V.gunSayac[t]) || 0; }
+function seciliTarih() { return cokGun() && gunler().includes(S.tarih) ? S.tarih : gunler()[0]; }
+function ilkBosGun() { return gunler().find(t => !gunSayisi(t)) || gunler()[gunler().length - 1]; }
+function gunSec(t) { if (!gunler().includes(t)) return; S.tarih = t; kaydet(); ciz(); }
+function gunlerHtml() {
+  if (!cokGun()) return '';
+  const sec = seciliTarih();
+  const d = t => { const x = new Date(t + 'T12:00:00'); return { g: x.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }), h: x.toLocaleDateString('tr-TR', { weekday: 'short' }) }; };
+  return `<section class="gunler"><div class="g-bas">${gunler().length} günlük link · hangi günü dolduruyorsunuz?</div><div class="g-liste">${gunler().map(t => {
+    const n = gunSayisi(t), f = d(t);
+    return `<button type="button" data-gun="${esc(t)}" class="${t === sec ? 'secili' : ''} ${n ? 'dolu' : ''}">${esc(f.g)}<small>${n ? n + ' gönderim ✓' : esc(f.h)}</small></button>`;
+  }).join('')}</div><p class="g-not">Günleri sırayla doldurun: her günün miktarları ayrı gönderilir ve o günün raporuna işlenir. Gönderim yapılan gün yeşil işaretlenir.</p></section>`;
+}
 function katEtiket(ad) { ad = String(ad || '').trim(); return /^-?\d+$/.test(ad) ? ad + '. kat' : ad; }
 function katAdi(id) { const k = V.katlar.find(x => x.id === id); return k ? katEtiket(k.ad) : ''; }
 /* ORTAK URUN: sunucu, bolumun birden fazla sartnamesinde duran ayni urunu tek karta toplar
@@ -346,6 +373,7 @@ function baslat() {
     not: typeof t.not === 'string' ? t.not : '',
     varsayilanKat: katIds.has(t.varsayilanKat) ? t.varsayilanKat : (V.katlar.length === 1 ? V.katlar[0].id : ''),
     q: '', yalnizDolu: false, sartF: '', g: {},
+    tarih: cokGun() && gunler().includes(t.tarih) ? t.tarih : ilkBosGun(),
   };
   if (t.g && typeof t.g === 'object') {
     for (const id0 in t.g) {
@@ -373,7 +401,7 @@ function katOpts(sec, kalem) { return (kalem ? kalemKatlar(kalem) : V.katlar).ma
 function hsartHtml(k, katId) { const u = katUye(k, katId); return u ? `→ <b>${esc(V.sartKisa[u.sart] || u.sart)}</b> kalemine yazılır` : ''; }
 
 function ciz() {
-  const L = V.link, t = tarihYaz(L.tarih);
+  const L = V.link, t = tarihYaz(seciliTarih());
   const kunye = [['Bina', L.bina], ['Bölüm', L.cat], ['Ekip', L.ekip, 'tam']];
   const sl = L.sartlar || [];
   if (sl.length === 1) kunye.push(['Şartname', sl[0], 'tam', 'mono']);
@@ -401,6 +429,7 @@ function ciz() {
     <dl class="kunye">${kunye.map(([k, v, tam, c]) => `<div class="${tam || ''}"><dt>${esc(k)}</dt><dd class="${c || ''}">${esc(v).replace(/\n/g, '<br>')}</dd></div>`).join('')}</dl>
     <p class="bitis">${IKON.saat}<span>Son gönderim: ${esc(bitis)}${onceki}</span></p>
   </header>
+  ${gunlerHtml()}
   ${bilgi.length ? `<section class="kart bilgi">${bilgi.join('')}</section>` : ''}
   <div class="arac">
     <div class="ara">${IKON.ara}<input id="f_q" type="search" placeholder="Kalem ara" autocomplete="off" enterkeyhint="search" aria-label="Kalem ara: kod, ad veya özel no" title="Kod, ad veya özel no ile arayın"></div>
@@ -465,6 +494,7 @@ function bagla() {
     suz();
   });
   $('f_gonder').addEventListener('click', onayAc);
+  document.querySelectorAll('.gunler [data-gun]').forEach(b => b.addEventListener('click', () => gunSec(b.dataset.gun)));
   const liste = $('liste');
   liste.addEventListener('input', satirOlay);
   liste.addEventListener('change', satirOlay);
@@ -544,7 +574,7 @@ function kaydet() {
       const rs = S.g[id].filter(r => String(r.miktar).trim() || r.katId || String(r.kat).trim());
       if (rs.length) g[id] = rs;
     }
-    lsYaz(TASLAK, { dolduran: S.dolduran, adam: S.adam, not: S.not, varsayilanKat: S.varsayilanKat, g, ts: Date.now() });
+    lsYaz(TASLAK, { dolduran: S.dolduran, adam: S.adam, not: S.not, varsayilanKat: S.varsayilanKat, tarih: S.tarih, g, ts: Date.now() });
     if (S.dolduran.trim()) lsYaz(AD, S.dolduran.trim());
   }, 350);
 }
@@ -585,7 +615,7 @@ function onayAc() {
   if (!out.length) { toast('En az bir kaleme miktar girin'); return; }
   const L = V.link;
   const adam = sabitAdam() ? String(L.adam) : adamSorulmaz() ? '' : S.adam;
-  const bilgi = [tarihYaz(L.tarih).gun, VARDIYA_AD[L.vardiya] || L.vardiya, L.cat, adam ? adam + ' adam' : ''].filter(Boolean).map(esc).join(' · ');
+  const bilgi = [tarihYaz(seciliTarih()).gun, VARDIYA_AD[L.vardiya] || L.vardiya, L.cat, adam ? adam + ' adam' : ''].filter(Boolean).map(esc).join(' · ');
   const satirHtml = out.map(o => {
     const kat = o.katId ? katAdi(o.katId) : (o.kat ? 'Kat ' + o.kat : (V.katSabit ? katEtiket(V.katSabit.ad) : ''));
     const sc = satirSart(o.k, o.katId || (V.katSabit ? V.katSabit.id : ''));
@@ -614,6 +644,7 @@ async function gonder(out, btn) {
   const govde = {
     // yoneticinin sabitledigi ad/adam gonderilmez - sunucu linktekini kullanir
     dolduran: sabitAd() ? '' : S.dolduran.trim(), adam: adamSorulmaz() || S.adam === '' ? '' : Number(S.adam), not: S.not.trim(),
+    tarih: seciliTarih(),   // cok gunlu linkte secilen gun; tek gunlukte sunucu linkin gununu kullanir
     satirlar: out.map(o => ({ id: o.id, miktar: o.miktar, katId: o.katId, kat: o.kat })),
   };
   let r, b;
@@ -627,7 +658,10 @@ async function gonder(out, btn) {
   }
   if (r.ok) {
     lsSil(TASLAK);
-    basari(new Set(out.map(o => o.id)).size);
+    const gt = seciliTarih();
+    if (!V.gunSayac) V.gunSayac = {};
+    V.gunSayac[gt] = (V.gunSayac[gt] || 0) + 1;
+    basari(new Set(out.map(o => o.id)).size, gt);
     return;
   }
   const perde = $('f_onay'); if (perde) perde.remove();
@@ -635,17 +669,19 @@ async function gonder(out, btn) {
   toast((b && b.error) || ('Gönderilemedi (' + r.status + ')'));
 }
 
-function basari(n) {
-  const L = V.link;
+function basari(n, gt) {
+  gt = gt || seciliTarih();
+  const sonraki = cokGun() ? gunler().find(t => t > gt && !gunSayisi(t)) : '';
+  const kalan = cokGun() ? gunler().filter(t => !gunSayisi(t)).length : 0;
   durumEkrani('Gönderildi',
-    `<b>${n}</b> kalem yöneticinin onayına gönderildi. Onaylanınca ${esc(tarihYaz(L.tarih).gun)} raporuna işlenecek.`,
+    `<b>${n}</b> kalem yöneticinin onayına gönderildi. Onaylanınca ${esc(tarihYaz(gt).gun)} raporuna işlenecek.`
+    + (cokGun() ? (sonraki ? `<br><br>Sıradaki gün: <b>${esc(tarihYaz(sonraki).gun)}</b>${kalan > 1 ? ' (' + kalan + ' gün kaldı)' : ''}.` : '<br><br>Bu linkin bütün günleri gönderildi.') : ''),
     'tik',
-    '<button class="btn" type="button" id="f_yeni">Yeni gönderim yap</button><p class="kucuk">Unuttuğunuz bir kalem varsa yeni gönderim yapabilirsiniz - aynı kalemi tekrar göndermeyin.</p>');
-  $('f_yeni').addEventListener('click', () => {
-    V.gonderimSayisi = (V.gonderimSayisi || 0) + 1;
-    S.g = {}; S.not = ''; S.q = ''; S.yalnizDolu = false; S.sartF = '';
-    ciz();
-  });
+    (sonraki ? '<button class="btn" type="button" id="f_sonraki">' + esc(tarihYaz(sonraki).gun) + ' gününü doldur</button>' : '')
+    + '<button class="btn" type="button" id="f_yeni">' + (sonraki ? 'Aynı güne ek gönderim' : (cokGun() ? 'Bir güne ek gönderim yap' : 'Yeni gönderim yap')) + '</button><p class="kucuk">Unuttuğunuz bir kalem varsa aynı güne yeni gönderim yapabilirsiniz - aynı kalemi tekrar göndermeyin.</p>');
+  const sifirla = t => { V.gonderimSayisi = (V.gonderimSayisi || 0) + 1; S.g = {}; S.not = ''; S.q = ''; S.yalnizDolu = false; S.sartF = ''; if (t) S.tarih = t; ciz(); };
+  $('f_yeni').addEventListener('click', () => sifirla(''));
+  const sb = $('f_sonraki'); if (sb) sb.addEventListener('click', () => sifirla(sonraki));
 }
 
 yukle();
