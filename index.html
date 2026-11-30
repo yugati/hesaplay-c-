@@ -9918,6 +9918,7 @@ function aracBakimKart(){
   if(can('sync'))    t.push(['Full Sync (Excel)','Excel ile tam senkronizasyon (tek kaynak)',"document.getElementById('syncXlsx').click()",'<path d="M21 2v6h-6M3 12a9 9 0 0115-6.7L21 8M3 22v-6h6M21 12a9 9 0 01-15 6.7L3 16"/>','uyari']);
   if(mukGorunenler().length) t.push(['Mukerrer Tarama','Kutuphanelerde ayni ya da birbirine cok yakin kod, barkod ve adla acilmis kayitlari bulur; hangisinin kabul edilecegini siz secersiniz','openMukerrer()','<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>','']);
   if(isAdmin())      t.push(['Kayit Temizligi','Mukerrer, sahipsiz ve sikismis kayitlari listeler - onayladiklariniz silinir','dedupeProjeSpecs()','<path d="M20 6L9 17l-5-5"/>','']);
+  if(isAdmin())      t.push(['Resmi Ad Onarimi','Malzeme Ismi uc parcaya bolunmus (TR / RU / EN) kayitlari bulur: Turkce parca piyasa adina (TR) tasinir, ad RU / EN olarak kurulur','openResmiOnar()','<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 15l2 2 4-4"/>','']);
   if(canAudit())     t.push(['Denetim Kaydi','Kim ne zaman ne yapti - giris/cikis ve silmeler dahil','openAudit()','<path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>','']);
   if(isAdmin())      t.push(['Kullanicilar','Kullanici, yetki ve davet yonetimi','openUsers()','<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>','']);
   // en sonda ve kirmizi: menuden tasindi, tek erisim noktasi burasi
@@ -31987,6 +31988,83 @@ function resmiAdCoz(name, diller){
   }
   if(ters) return {list:sira([{d:kirilDil,ad:ters.ru},{d:latinDil,ad:ters.en}]),kesin:false,kuyruk:false,neden:'ters sira: Latin ad once, Kiril ad sonra'};
   return {list:[{d:_resmiKirilPay(tek)>=0.3?kirilDil:latinDil,ad:tek}],kesin:false,kuyruk:false,neden:'ad tek dilde ya da ayirac yok'};
+}
+/* RESMI AD ONARIMI (30 Kas): bazi kayitlarda Malzeme Ismi "Turkce ad / Rusca ad / Ingilizce ad"
+   olarak girilmis - Turkce ad resmi adin parcasi degil, PIYASA ADI (TR) olmaliydi. Tarama: adi
+   ' / ' ile 3+ parcaya bolunen, ilk parcasi Latin (Kiril degil) ve geri kalani resmi dillere
+   KESIN ayrisan kayitlar. Onarim: ad = kalan parcalardan kurulur (resmiAdKur), resmi listesi
+   yazilir, ilk parca piyasa TR satiri olur (zaten varsa eklenmez), bagli sartname kalemlerinin
+   adi da yenilenir (saveMaterial ile ayni yol). Kod varken kimlik (matKey) koddan okunur - ad
+   degisikligi baglari bozmaz. Yalnizca yonetici; liste gosterilir, onaylananlar yazilir. */
+function resmiOnarAdaylar(){
+  const diller=resmiDiller(); if(diller.length<2) return [];
+  const out=[];
+  (DB.proje.materials||[]).forEach(m=>{
+    if(!m||m.is_deleted) return;
+    const ad=String(m.name||'').replace(/\s+/g,' ').trim();
+    const parca=ad.split(/\s+\/\s+/).map(x=>x.trim()).filter(Boolean);
+    if(parca.length<3) return;
+    const ilk=parca[0]; if(_resmiKirilPay(ilk)>=0.3) return;          // Turkce/Latin parca degil
+    const kalan=parca.slice(1).join(' / ');
+    const c=resmiAdCoz(kalan,diller);
+    if(!c.kesin||c.list.length<2) return;
+    const yeniAd=resmiAdKur(c.list);
+    if(!yeniAd||yeniAd===ad) return;
+    const piyasa=matPiyasaKayitli(m);
+    const varTR=piyasa.some(p=>p.d==='TR'&&p.ad.toLowerCase()===ilk.toLowerCase());
+    out.push({m, eski:ad, yeni:yeniAd, resmi:c.list, tr:ilk, trEkle:!varTR, piyasa});
+  });
+  return out;
+}
+let _RONAR=null;
+function openResmiOnar(){
+  if(!isAdmin()) return;
+  const l=resmiOnarAdaylar();
+  _RONAR={adaylar:l, sec:new Set(l.map(a=>a.m.id))};
+  const govde=!l.length?'<div class="matd-empty" style="padding:18px 4px">Onarilacak kayit yok - adi uc parcaya bolunmus malzeme bulunamadi.</div>'
+    :`<div class="t-meta" style="margin-bottom:10px;line-height:1.5"><b>${l.length}</b> kayitta Malzeme Ismi uc parcali. Isaretlediklerinizde Turkce parca <b>piyasa adi (TR)</b> olur, Malzeme Ismi <b>${esc(resmiDiller().join(' / '))}</b> parcalarindan yeniden kurulur; bagli sartname kalemlerinin adi da yenilenir. Kod, stok ve baglar degismez.</div>
+    <div class="vr-bar" style="margin-bottom:8px"><button type="button" class="btn btn-ghost" onclick="resmiOnarSec(true)">Tumunu sec</button><button type="button" class="btn btn-ghost" onclick="resmiOnarSec(false)">Temizle</button></div>
+    <div id="ronarListe">${resmiOnarListeHtml()}</div>`;
+  document.body.insertAdjacentHTML('beforeend',`<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:860px">
+    <div class="modal-head"><h3>Resmi Ad Onarimi</h3><button class="mini-btn" onclick="closeModal()">x</button></div>
+    <div class="modal-body">${govde}</div>
+    <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">Kapat</button>${l.length?`<button class="btn btn-add" id="ronarBtn" onclick="resmiOnarUygula()">Secilenleri Onar (${l.length})</button>`:''}</div></div></div>`);
+}
+function resmiOnarListeHtml(){
+  return _RONAR.adaylar.map(a=>`<label class="dedupe-row" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer">
+    <input type="checkbox" ${_RONAR.sec.has(a.m.id)?'checked':''} onchange="resmiOnarTik('${esc(a.m.id)}',this.checked)" style="margin-top:3px">
+    <div style="flex:1;min-width:0;font-size:12.5px;line-height:1.5">
+      <div class="t-meta">${esc(a.m.code||'kod yok')}</div>
+      <div><span class="t-meta">Eski ad:</span> <s style="opacity:.7">${esc(a.eski)}</s></div>
+      <div><span class="t-meta">Yeni ad:</span> <b>${esc(a.yeni)}</b></div>
+      <div><span class="t-meta">Piyasa adi (TR):</span> ${esc(a.tr)}${a.trEkle?'':' <span class="t-meta">(zaten kayitli)</span>'}</div>
+    </div></label>`).join('');
+}
+function resmiOnarTik(id,on){ if(!_RONAR) return; if(on) _RONAR.sec.add(id); else _RONAR.sec.delete(id); const b=document.getElementById('ronarBtn'); if(b) b.textContent='Secilenleri Onar ('+_RONAR.sec.size+')'; }
+function resmiOnarSec(on){ if(!_RONAR) return; _RONAR.sec=on?new Set(_RONAR.adaylar.map(a=>a.m.id)):new Set(); const l=document.getElementById('ronarListe'); if(l) l.innerHTML=resmiOnarListeHtml(); resmiOnarTik('__',false); }
+async function resmiOnarUygula(){
+  if(!_RONAR||!guard('editMaterial')) return;
+  const secili=_RONAR.adaylar.filter(a=>_RONAR.sec.has(a.m.id));
+  if(!secili.length){ toast('Kayit secin','err'); return; }
+  if(!confirm(secili.length+' kayit onarilacak. Malzeme Ismi degisecek, Turkce ad piyasa adina tasinacak. Devam edilsin mi?')) return;
+  const btn=document.getElementById('ronarBtn'); if(btn){ btn.disabled=true; btn.textContent='Onariliyor...'; }
+  let ok=0, hata=0;
+  for(const a of secili){
+    const m=a.m;
+    try{
+      const piyasa=a.trEkle?[{d:'TR',ad:a.tr},...a.piyasa]:a.piyasa;
+      Object.assign(m,{name:a.yeni, resmi:a.resmi, piyasa, updatedAt:Date.now()});
+      delete m.piyasaAd;
+      const specs=materialUsage(m.id);
+      specs.forEach(sp=>{ sp.name=a.yeni; });
+      await Promise.all([sbUpdateProjeMaterial(m.id,{...m}), ...specs.map(sp=>sbUpdateProjeSpec(sp.id,{...sp}))]);
+      ok++;
+    }catch(e){ console.error('resmiOnar',e); hata++; }
+  }
+  logAction('edit','Resmi ad onarimi: '+ok+' kayit (Turkce ad piyasa adina tasindi)'+(hata?', '+hata+' hata':''));
+  closeModal(); _RONAR=null;
+  toast(ok+' kayit onarildi'+(hata?' - '+hata+' kayit yazilamadi, tekrar deneyin':''),hata?'err':'ok');
+  render();
 }
 // kayitli parcalar (yoksa bos)
 function matResmiKayitli(m){ return resmiTemiz(m&&m.resmi); }
