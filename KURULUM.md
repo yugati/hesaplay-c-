@@ -2,7 +2,7 @@
 
 ## Canlı adres
 
-Uygulamanın yayın adresi: **https://hesap.yugati.com.tr/**
+Uygulamanın yayın adresi: **https://hesap.rabo.tr/**
 (Vercel projesine bağlı özel alan adı; `main` dalına atılan her commit
 otomatik olarak bu adrese dağıtılır.)
 
