@@ -4,7 +4,7 @@ import { aktifOrg } from '../lib/org.js'
 import { uretKod, davetAnahtar, tokenHash, davetLinki, DAVET_GECERLILIK_MS } from '../lib/invites.js'
 import { epostaGonder, davetEpostaHtml } from '../lib/email.js'
 
-const ROL_AD = { admin: 'Yonetici', izleyici: 'Izleyici', saha_personeli: 'Saha Personeli' }
+const ROL_AD = { admin: 'Yönetici', izleyici: 'İzleyici', saha_personeli: 'Saha Personeli' }
 
 // GET    /api/invites     - AKTIF ORGANIZASYONUN bekleyen/gecmis davetlerini listeler
 // POST   /api/invites     - yeni davet olusturur ve DAVET KODUNU doner; e-posta
@@ -35,8 +35,8 @@ export default async function handler(req, res) {
         if (error) throw error
         res.status(200).json(data || [])
       } catch (e) {
-        console.error('invites GET basarisiz', e)
-        res.status(500).json({ error: 'Sunucu hatasi' })
+        console.error('invites GET başarısız', e)
+        res.status(500).json({ error: 'Sunucu hatası' })
       }
       return
     }
@@ -44,7 +44,7 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       const { email, role, sections, buildings, permissions, birimler } = req.body || {}
       const eposta = String(email || '').trim()
-      if (eposta && !eposta.includes('@')) { res.status(400).json({ error: 'Gecerli bir e-posta girin' }); return }
+      if (eposta && !eposta.includes('@')) { res.status(400).json({ error: 'Geçerli bir e-posta girin' }); return }
       if (!role) { res.status(400).json({ error: 'Rol gerekli' }); return }
       try {
         const kod = uretKod()
@@ -72,8 +72,8 @@ export default async function handler(req, res) {
 
         res.status(201).json({ ...data, kod, link, emailSent: gonderim.sent })
       } catch (e) {
-        console.error('invites POST basarisiz', e)
-        res.status(500).json({ error: e.message || 'Sunucu hatasi' })
+        console.error('invites POST başarısız', e)
+        res.status(500).json({ error: e.message || 'Sunucu hatası' })
       }
       return
     }
@@ -86,7 +86,7 @@ export default async function handler(req, res) {
   // api/users.js ile ayni org-sahiplik kontrolu.
   const { data: davet } = await supabaseAdmin
     .from('invites').select('id, org_id, email, role').eq('id', id).maybeSingle()
-  if (!davet || davet.org_id !== org) { res.status(404).json({ error: 'Davet bulunamadi' }); return }
+  if (!davet || davet.org_id !== org) { res.status(404).json({ error: 'Davet bulunamadı' }); return }
 
   if (req.method === 'PUT') {
     try {
@@ -110,8 +110,8 @@ export default async function handler(req, res) {
 
       res.status(200).json({ ...data, kod, link, emailSent: gonderim.sent })
     } catch (e) {
-      console.error('invites PUT basarisiz', e)
-      res.status(500).json({ error: e.message || 'Sunucu hatasi' })
+      console.error('invites PUT başarısız', e)
+      res.status(500).json({ error: e.message || 'Sunucu hatası' })
     }
     return
   }
@@ -122,8 +122,8 @@ export default async function handler(req, res) {
       if (error) throw error
       res.status(200).json({ ok: true })
     } catch (e) {
-      console.error('invites DELETE basarisiz', e)
-      res.status(500).json({ error: e.message || 'Sunucu hatasi' })
+      console.error('invites DELETE başarısız', e)
+      res.status(500).json({ error: e.message || 'Sunucu hatası' })
     }
     return
   }

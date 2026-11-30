@@ -45,7 +45,7 @@ function rastgele() {
 
 export default async function handler(req, res) {
   const claims = await requireAuth(req)
-  if (!claims) { res.status(401).json({ error: 'Oturum gecersiz' }); return }
+  if (!claims) { res.status(401).json({ error: 'Oturum geçersiz' }); return }
 
   const org = await aktifOrg(claims)
 
@@ -53,13 +53,13 @@ export default async function handler(req, res) {
     // ── indirme: imzali okuma adresi ──────────────────────────────────────────
     if (req.method === 'GET') {
       const kova = kovaSec(req.query.kova)
-      if (!kova) { res.status(400).json({ error: 'Gecersiz kova' }); return }
+      if (!kova) { res.status(400).json({ error: 'Geçersiz kova' }); return }
       const path = req.query.path
       // Baska organizasyonun dosyasi icin de "bulunamadi" denir: farkli bir mesaj
       // o yolun gercekten var oldugunu ele verirdi.
-      if (yolunOrgu(kova, path) !== org) { res.status(404).json({ error: 'Dosya bulunamadi' }); return }
+      if (yolunOrgu(kova, path) !== org) { res.status(404).json({ error: 'Dosya bulunamadı' }); return }
       const { data, error } = await supabaseAdmin.storage.from(kova).createSignedUrl(path, INDIRME_OMRU)
-      if (error || !data) { res.status(404).json({ error: 'Dosya bulunamadi' }); return }
+      if (error || !data) { res.status(404).json({ error: 'Dosya bulunamadı' }); return }
       res.status(200).json({ url: data.signedUrl, expiresIn: INDIRME_OMRU })
       return
     }
@@ -69,18 +69,18 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       const { kind, id, name } = req.body || {}
       const tur = TURLER[kind]
-      if (!tur) { res.status(400).json({ error: 'Gecersiz tur' }); return }
+      if (!tur) { res.status(400).json({ error: 'Geçersiz tür' }); return }
       const kova = tur.kova
-      if (!id || !/^[A-Za-z0-9_-]{1,40}$/.test(String(id))) { res.status(400).json({ error: 'Gecersiz kayit id' }); return }
+      if (!id || !/^[A-Za-z0-9_-]{1,40}$/.test(String(id))) { res.status(400).json({ error: 'Geçersiz kayıt id' }); return }
       const ext = uzanti(tur, name)
-      if (!ext) { res.status(400).json({ error: 'Bu turde dosya yuklenemez' }); return }
+      if (!ext) { res.status(400).json({ error: 'Bu türde dosya yüklenemez' }); return }
 
       // Yeni yollar HER ZAMAN org onekli - BYKARA icin de. Boylece "onek yoksa
       // BYKARA'dir" kurali yalnizca gecmis dosyalar icin gecerli kalir ve
       // zamanla kendiliginden tukenir.
       const path = `${org}/${kind === 'model' ? 'model' : kind}/${id}/${rastgele()}.${ext}`
       const { data, error } = await supabaseAdmin.storage.from(kova).createSignedUploadUrl(path)
-      if (error || !data) { res.status(500).json({ error: 'Yukleme adresi alinamadi' }); return }
+      if (error || !data) { res.status(500).json({ error: 'Yükleme adresi alınamadı' }); return }
       res.status(200).json({ kova, path, signedUrl: data.signedUrl, token: data.token })
       return
     }
@@ -88,9 +88,9 @@ export default async function handler(req, res) {
     // ── silme: kayittan cikarilan dosyayi kovadan da al ───────────────────────
     if (req.method === 'DELETE') {
       const kova = kovaSec(req.query.kova)
-      if (!kova) { res.status(400).json({ error: 'Gecersiz kova' }); return }
+      if (!kova) { res.status(400).json({ error: 'Geçersiz kova' }); return }
       const path = req.query.path
-      if (yolunOrgu(kova, path) !== org) { res.status(404).json({ error: 'Dosya bulunamadi' }); return }
+      if (yolunOrgu(kova, path) !== org) { res.status(404).json({ error: 'Dosya bulunamadı' }); return }
       const { error } = await supabaseAdmin.storage.from(kova).remove([path])
       if (error) { res.status(500).json({ error: 'Dosya silinemedi' }); return }
       res.status(200).json({ ok: true })
@@ -100,6 +100,6 @@ export default async function handler(req, res) {
     res.status(405).json({ error: 'Method not allowed' })
   } catch (e) {
     console.error('dosya:', req.method, e)
-    res.status(500).json({ error: 'Sunucu hatasi' })
+    res.status(500).json({ error: 'Sunucu hatası' })
   }
 }

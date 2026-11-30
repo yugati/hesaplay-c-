@@ -25,7 +25,7 @@ export default async function handler(req, res) {
   if (req.method !== 'PUT') { res.status(405).json({ error: 'Method not allowed' }); return }
 
   const claims = await requireAuth(req)
-  if (!claims) { res.status(401).json({ error: 'Oturum gecersiz' }); return }
+  if (!claims) { res.status(401).json({ error: 'Oturum geçersiz' }); return }
 
   const { ad, tel, email, mevcutSifre, yeniSifre } = req.body || {}
 
@@ -36,10 +36,10 @@ export default async function handler(req, res) {
     if (error) throw error
     user = data
   } catch (e) {
-    console.error('profil: kullanici sorgusu basarisiz', e)
-    res.status(500).json({ error: 'Sunucu hatasi' }); return
+    console.error('profil: kullanıcı sorgusu başarısız', e)
+    res.status(500).json({ error: 'Sunucu hatası' }); return
   }
-  if (!user) { res.status(404).json({ error: 'Kullanici bulunamadi' }); return }
+  if (!user) { res.status(404).json({ error: 'Kullanıcı bulunamadı' }); return }
 
   const org = user.org_id || VARSAYILAN_ORG
   const update = {}
@@ -53,16 +53,16 @@ export default async function handler(req, res) {
   }
   if (tel !== undefined) {
     const yeniTel = String(tel).trim()
-    if (yeniTel.length > 40) { res.status(400).json({ error: 'Telefon cok uzun' }); return }
+    if (yeniTel.length > 40) { res.status(400).json({ error: 'Telefon çok uzun' }); return }
     if (yeniTel !== (user.tel || '')) { update.tel = yeniTel; degisenler.push('telefon') }
   }
   if (email !== undefined) {
     const yeniMail = String(email).trim()
-    if (yeniMail.length > 120) { res.status(400).json({ error: 'E-posta cok uzun' }); return }
-    if (yeniMail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(yeniMail)) { res.status(400).json({ error: 'E-posta adresi gecersiz' }); return }
+    if (yeniMail.length > 120) { res.status(400).json({ error: 'E-posta çok uzun' }); return }
+    if (yeniMail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(yeniMail)) { res.status(400).json({ error: 'E-posta adresi geçersiz' }); return }
     if (yeniMail !== (user.email || '')) {
       // E-posta giris kimligidir (api/login.js) - iki hesapta ayni adres olamaz
-      if (await epostaKullanimda(yeniMail, user.id)) { res.status(409).json({ error: 'Bu e-posta baska bir hesapta kayitli' }); return }
+      if (await epostaKullanimda(yeniMail, user.id)) { res.status(409).json({ error: 'Bu e-posta başka bir hesapta kayıtlı' }); return }
       update.email = yeniMail; degisenler.push('e-posta')
     }
   }
@@ -72,7 +72,7 @@ export default async function handler(req, res) {
        birakilmis bir ekrani bulan biri sifreyi degistirip hesabi tamamen ele
        gecirebilir, asil sahibi de disarida kalirdi. Mevcut sifre, tokenin
        veremeyecegi tek kaniti ister - "bu gercekten hesabin sahibi". */
-    if (!mevcutSifre) { res.status(400).json({ error: 'Mevcut sifrenizi girin' }); return }
+    if (!mevcutSifre) { res.status(400).json({ error: 'Mevcut şifrenizi girin' }); return }
 
     /* DENEME SINIRI GIRISLE AYNI SAYACI KULLANIR (lib/girisKoruma.js). Bu kutu
        da bir sifre tahmin kapisidir; sinirsiz birakilsaydi calinmis bir oturumla
@@ -82,7 +82,7 @@ export default async function handler(req, res) {
     const kilit = await girisKilitli(user.username, ip)
     if (kilit.kilitli) {
       const kalan = kilit.kalanSn >= 60 ? Math.ceil(kilit.kalanSn / 60) + ' dakika' : kilit.kalanSn + ' saniye'
-      res.status(429).json({ error: 'Cok fazla hatali deneme. ' + kalan + ' sonra tekrar deneyin.' }); return
+      res.status(429).json({ error: 'Çok fazla hatalı deneme. ' + kalan + ' sonra tekrar deneyin.' }); return
     }
 
     const dogru = await verifyPassword(mevcutSifre, user.password)
@@ -90,16 +90,16 @@ export default async function handler(req, res) {
       const d = await hataliDeneme(user.username, ip)
       await denetimYaz(org, {
         user: user.username, role: user.role, action: 'girisHata', ip,
-        detail: 'Profil: mevcut sifre hatali',
+        detail: 'Profil: mevcut şifre hatalı',
       })
       if (d.kilitSn) {
         const kalan = d.kilitSn >= 60 ? Math.ceil(d.kilitSn / 60) + ' dakika' : d.kilitSn + ' saniye'
-        res.status(429).json({ error: 'Cok fazla hatali deneme. ' + kalan + ' sonra tekrar deneyin.' })
+        res.status(429).json({ error: 'Çok fazla hatalı deneme. ' + kalan + ' sonra tekrar deneyin.' })
       } else {
         /* 403, 401 DEGIL: istemci (src/supabase.js authFetch) 401'i "oturum dustu"
            sayip kullaniciyi login ekranina atar - yanlis yazilmis bir mevcut sifre
            oturumu bitirmemeli. */
-        res.status(403).json({ error: 'Mevcut sifre hatali' })
+        res.status(403).json({ error: 'Mevcut şifre hatalı' })
       }
       return
     }
@@ -111,7 +111,7 @@ export default async function handler(req, res) {
     const kuralHatasi = sifreKurallari(yeniSifre, user.username)
     if (kuralHatasi) { res.status(400).json({ error: kuralHatasi }); return }
     if (await verifyPassword(yeniSifre, user.password)) {
-      res.status(400).json({ error: 'Yeni sifre eskisiyle ayni olamaz' }); return
+      res.status(400).json({ error: 'Yeni şifre eskisiyle aynı olamaz' }); return
     }
     update.password = await hashPassword(yeniSifre)
     degisenler.push('sifre')
@@ -146,7 +146,7 @@ export default async function handler(req, res) {
        (bkz. lib/denetim.js). Yeni sifre ELBETTE yazilmaz - yalnizca "degisti" bilgisi. */
     await denetimYaz(org, {
       user: user.username, role: user.role, action: 'profil', ip: istekIp(req),
-      detail: 'Kendi profilini guncelledi: ' + degisenler.join(', ') + (yeniSurum !== null ? ' (diger oturumlar kapatildi)' : ''),
+      detail: 'Kendi profilini güncelledi: ' + degisenler.join(', ') + (yeniSurum !== null ? ' (diğer oturumlar kapatıldı)' : ''),
     })
     if (yeniSurum !== null) {
       const ttl = yenilenenTtl(claims)
@@ -155,7 +155,7 @@ export default async function handler(req, res) {
     }
     res.status(200).json(safe)
   } catch (e) {
-    console.error('profil PUT basarisiz', e)
-    res.status(500).json({ error: e.message || 'Sunucu hatasi' })
+    console.error('profil PUT başarısız', e)
+    res.status(500).json({ error: e.message || 'Sunucu hatası' })
   }
 }

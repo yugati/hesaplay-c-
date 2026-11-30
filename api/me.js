@@ -17,13 +17,13 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') { res.status(405).json({ error: 'Method not allowed' }); return }
 
   const claims = await requireAuth(req)
-  if (!claims) { res.status(401).json({ error: 'Oturum gecersiz' }); return }
+  if (!claims) { res.status(401).json({ error: 'Oturum geçersiz' }); return }
 
   try {
     const { data: user, error } = await supabaseAdmin
       .from('users').select('*').eq('id', claims.sub).maybeSingle()
     if (error) throw error
-    if (!user) { res.status(404).json({ error: 'Kullanici bulunamadi' }); return }
+    if (!user) { res.status(404).json({ error: 'Kullanıcı bulunamadı' }); return }
     const safeUser = { ...user }
     delete safeUser.password
     // claims.exp/iat saniye cinsindendir; kalan omur 1 saatten fazlaysa oturum
@@ -70,7 +70,7 @@ export default async function handler(req, res) {
       token: signSession(user, ttl, aktif, aktifTas, aktifBir), ttl,
     })
   } catch (e) {
-    console.error('me: kullanici sorgusu basarisiz', e)
-    res.status(500).json({ error: 'Sunucu hatasi' })
+    console.error('me: kullanıcı sorgusu başarısız', e)
+    res.status(500).json({ error: 'Sunucu hatası' })
   }
 }

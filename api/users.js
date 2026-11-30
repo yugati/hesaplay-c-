@@ -49,15 +49,15 @@ export default async function handler(req, res) {
         if (error) throw error
         res.status(200).json((data || []).map(u => { const c = { ...u }; delete c.password; return c }))
       } catch (e) {
-        console.error('users GET basarisiz', e)
-        res.status(500).json({ error: 'Sunucu hatasi' })
+        console.error('users GET başarısız', e)
+        res.status(500).json({ error: 'Sunucu hatası' })
       }
       return
     }
 
     if (req.method === 'POST') {
       const { username, password, role, sections, buildings, permissions, tel, email, meslek, ad, birimler } = req.body || {}
-      if (!username || !password) { res.status(400).json({ error: 'Kullanici adi ve sifre gerekli' }); return }
+      if (!username || !password) { res.status(400).json({ error: 'Kullanıcı adı ve şifre gerekli' }); return }
       // Asama 4: yeni sifreler asgari kuraldan gecer (bkz. lib/password.js sifreKurallari)
       const kuralHatasi = sifreKurallari(password, username)
       if (kuralHatasi) { res.status(400).json({ error: kuralHatasi }); return }
@@ -71,7 +71,7 @@ export default async function handler(req, res) {
       if (role === 'admin') {
         const istenen = izinler.denetim ? !!izinler.denetim.read : false
         if (istenen && !denetimGorebilir(tokenKullanici(claims))) {
-          res.status(403).json({ error: 'Denetim kaydi yetkisini yalnizca bu yetkiye sahip bir yonetici verebilir' })
+          res.status(403).json({ error: 'Denetim kaydı yetkisini yalnızca bu yetkiye sahip bir yönetici verebilir' })
           return
         }
         izinler.denetim = { read: istenen }
@@ -81,7 +81,7 @@ export default async function handler(req, res) {
 
       try {
         // E-posta giris kimligidir (api/login.js) - iki hesapta ayni adres olamaz
-        if (await epostaKullanimda(email)) { res.status(409).json({ error: 'Bu e-posta baska bir hesapta kayitli' }); return }
+        if (await epostaKullanimda(email)) { res.status(409).json({ error: 'Bu e-posta başka bir hesapta kayıtlı' }); return }
         const hashed = await hashPassword(password)
         /* org_id ZORLA aktif organizasyon; is_super ZORLA false. Super yoneticilik
            bu uctan verilemez - verilebilseydi herhangi bir sirket yoneticisi kendine
@@ -113,10 +113,10 @@ export default async function handler(req, res) {
         res.status(201).json(safe)
       } catch (e) {
         if (e && (e.code === '23505' || String(e.message).includes('unique'))) {
-          res.status(409).json({ error: 'Bu kullanici adi zaten var', code: '23505' })
+          res.status(409).json({ error: 'Bu kullanıcı adı zaten var', code: '23505' })
         } else {
-          console.error('users POST basarisiz', e)
-          res.status(500).json({ error: e.message || 'Sunucu hatasi' })
+          console.error('users POST başarısız', e)
+          res.status(500).json({ error: e.message || 'Sunucu hatası' })
         }
       }
       return
@@ -136,13 +136,13 @@ export default async function handler(req, res) {
   /* Baska organizasyonun kullanicisi icin de "bulunamadi" denir, "yetkiniz yok"
      denmez: ikinci mesaj o id'nin baska bir sirkette var oldugunu ele verirdi. */
   if (!hedef || (hedef.org_id || VARSAYILAN_ORG) !== org) {
-    res.status(404).json({ error: 'Kullanici bulunamadi' }); return
+    res.status(404).json({ error: 'Kullanıcı bulunamadı' }); return
   }
   // Super yonetici hesabina yalnizca super yonetici dokunabilir: aksi halde kendi
   // organizasyonundaki bir yonetici tek super hesabin sifresini degistirip
   // butun organizasyonlara erisebilirdi.
   if (hedef.is_super && !claims.sup) {
-    res.status(403).json({ error: 'Bu hesap uzerinde islem yapamazsiniz' }); return
+    res.status(403).json({ error: 'Bu hesap üzerinde işlem yapamazsınız' }); return
   }
 
   if (req.method === 'PUT') {
@@ -179,7 +179,7 @@ export default async function handler(req, res) {
       const d = permissions.denetim
       yeniVar = d ? !!d.read : true          // alan yoksa eski istemci: bugunku durumu korur
       if (yeniVar !== eskiVar && !denetimGorebilir(tokenKullanici(claims))) {
-        res.status(403).json({ error: 'Denetim kaydi yetkisini yalnizca bu yetkiye sahip bir yonetici degistirebilir' })
+        res.status(403).json({ error: 'Denetim kaydı yetkisini yalnızca bu yetkiye sahip bir yönetici değiştirebilir' })
         return
       }
       update.permissions = { ...permissions, denetim: { read: yeniVar } }
@@ -189,7 +189,7 @@ export default async function handler(req, res) {
         .from('users').select('id, role, permissions').eq('org_id', org).eq('role', 'admin')
       const kalan = (yoneticiler || []).filter(u => u.id !== id && denetimGorebilir({ role: u.role, permissions: u.permissions || {} }))
       if (!kalan.length) {
-        res.status(400).json({ error: 'Denetim kaydini gorebilen son yonetici bu kullanici - once baska bir yoneticiye yetki verin' })
+        res.status(400).json({ error: 'Denetim kaydını görebilen son yönetici bu kullanıcı - önce başka bir yöneticiye yetki verin' })
         return
       }
     }
@@ -197,10 +197,10 @@ export default async function handler(req, res) {
     if (email !== undefined) {
       // E-posta giris kimligidir (api/login.js) - iki hesapta ayni adres olamaz
       try {
-        if (await epostaKullanimda(email, id)) { res.status(409).json({ error: 'Bu e-posta baska bir hesapta kayitli' }); return }
+        if (await epostaKullanimda(email, id)) { res.status(409).json({ error: 'Bu e-posta başka bir hesapta kayıtlı' }); return }
       } catch (e) {
-        console.error('users PUT: e-posta kontrolu basarisiz', e)
-        res.status(500).json({ error: 'Sunucu hatasi' }); return
+        console.error('users PUT: e-posta kontrolü başarısız', e)
+        res.status(500).json({ error: 'Sunucu hatası' }); return
       }
       update.email = String(email).trim()
     }
@@ -242,8 +242,8 @@ export default async function handler(req, res) {
       }
       res.status(200).json(safe)
     } catch (e) {
-      console.error('users PUT basarisiz', e)
-      res.status(500).json({ error: e.message || 'Sunucu hatasi' })
+      console.error('users PUT başarısız', e)
+      res.status(500).json({ error: e.message || 'Sunucu hatası' })
     }
     return
   }
@@ -254,8 +254,8 @@ export default async function handler(req, res) {
       if (error) throw error
       res.status(200).json({ ok: true })
     } catch (e) {
-      console.error('users DELETE basarisiz', e)
-      res.status(500).json({ error: e.message || 'Sunucu hatasi' })
+      console.error('users DELETE başarısız', e)
+      res.status(500).json({ error: e.message || 'Sunucu hatası' })
     }
     return
   }

@@ -38,7 +38,7 @@ async function authFetch(path, opts = {}) {
         && window.AUTH_TOKEN === token) {
       window.oturumDustu()
     }
-    const err = new Error(body.error || `Istek basarisiz (${res.status})`)
+    const err = new Error(body.error || `İstek başarısız (${res.status})`)
     err.status = res.status
     err.code = body.code
     throw err
@@ -749,7 +749,7 @@ function sekmelereDuyur(table, op, satirlar, ids) {
   try {
     k.postMessage({ v: 1, table, op, satirlar: satirlar ? JSON.stringify(satirlar) : null, ids: ids || null,
       kapsam: esitKapsam(table), kullanici: esitKullanici() })
-  } catch (e) { console.warn('Sekme esitleme mesaji gonderilemedi:', e) }
+  } catch (e) { console.warn('Sekme eşitleme mesajı gönderilemedi:', e) }
 }
 /* Alici: index.html acilista bir kez cagirir. Ayni BroadcastChannel nesnesi
    kullanildigi icin sekme KENDI mesajini almaz (BroadcastChannel kurali).
@@ -761,7 +761,7 @@ export function sbEsitlemeDinle(cb) {
     if (!m || m.v !== 1 || !ESITLE_TABLOLAR.has(m.table)) return
     if (!esitKullanici() || m.kullanici !== esitKullanici()) return
     if (m.kapsam !== esitKapsam(m.table)) return
-    try { cb(m) } catch (err) { console.warn('Sekme esitlemesi uygulanamadi:', err) }
+    try { cb(m) } catch (err) { console.warn('Sekme eşitlemesi uygulanamadı:', err) }
   }
   return true
 }
@@ -1229,13 +1229,13 @@ async function dosyaYukle(kind, id, file) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind, id, name: file.name }),
   })
-  if (!signedUrl) throw new Error('Yukleme adresi alinamadi')
+  if (!signedUrl) throw new Error('Yükleme adresi alınamadı')
   const r = await fetch(signedUrl, {
     method: 'PUT',
     headers: { 'Content-Type': file.type || 'application/octet-stream' },
     body: file,
   })
-  if (!r.ok) throw new Error('Dosya yuklenemedi (' + r.status + ')')
+  if (!r.ok) throw new Error('Dosya yüklenemedi (' + r.status + ')')
   return { name: file.name, path, size: file.size }
 }
 
@@ -1247,7 +1247,7 @@ async function dosyaSil(path, kova) {
     const q = '/api/dosya?path=' + encodeURIComponent(path) + (kova ? '&kova=' + encodeURIComponent(kova) : '')
     await authFetch(q, { method: 'DELETE' })
   } catch (e) {
-    console.warn('Dosya silinemedi (kovada kaldi):', path, e.message)
+    console.warn('Dosya silinemedi (kovada kaldı):', path, e.message)
   }
 }
 
@@ -1516,72 +1516,72 @@ export async function sbMigrateLocalDB(localDB) {
   const push = (label, promise) => ops.push({ label, promise })
 
   if (localDB.alet?.lib?.length)
-    push('Mekanik (Alet) Kutuphanesi', sbInsertEntities('alet_lib', localDB.alet.lib))
+    push('Mekanik (Alet) Kütüphanesi', sbInsertEntities('alet_lib', localDB.alet.lib))
   if (localDB.alet?.items?.length)
     push('Araç ve Gereçler', sbInsertEntities('alet_items', localDB.alet.items))
   if (localDB.saha?.panels?.length)
-    push('Saha Panolari', sbInsertEntities('saha_panels', localDB.saha.panels))
+    push('Saha Panoları', sbInsertEntities('saha_panels', localDB.saha.panels))
   if (localDB.saha?.lines?.length)
-    push('Saha Hatlari', sbInsertEntities('saha_lines', localDB.saha.lines))
+    push('Saha Hatları', sbInsertEntities('saha_lines', localDB.saha.lines))
   if (localDB.saha?.sockets?.length)
     push('Saha Prizleri', sbInsertEntities('saha_sockets', localDB.saha.sockets))
   if (localDB.saha?.bg) {
-    push('Saha Plani Arka Plani', sbSetSahaSetting('bg', localDB.saha.bg))
-    push('Saha Plani Dosya Adi', sbSetSahaSetting('bgName', localDB.saha.bgName || ''))
+    push('Saha Planı Arka Planı', sbSetSahaSetting('bg', localDB.saha.bg))
+    push('Saha Planı Dosya Adı', sbSetSahaSetting('bgName', localDB.saha.bgName || ''))
   }
-  if (localDB.saha?.scale) push('Saha Olcegi', sbSetSahaSetting('scale', localDB.saha.scale))
+  if (localDB.saha?.scale) push('Saha Ölçeği', sbSetSahaSetting('scale', localDB.saha.scale))
   if (localDB.saha?.mapView) push('Saha Harita Konumu', sbSetSahaSetting('mapView', localDB.saha.mapView))
-  if (localDB.saha?.area) push('Saha Calisma Alani', sbSetSahaSetting('area', localDB.saha.area))
-  if (localDB.saha?.mapProvider) push('Saha Harita Saglayicisi', sbSetSahaSetting('mapProvider', localDB.saha.mapProvider))
+  if (localDB.saha?.area) push('Saha Çalışma Alanı', sbSetSahaSetting('area', localDB.saha.area))
+  if (localDB.saha?.mapProvider) push('Saha Harita Sağlayıcısı', sbSetSahaSetting('mapProvider', localDB.saha.mapProvider))
   if (localDB.rapor?.entries?.length)
-    push('Saha Raporu Kayitlari', sbInsertEntities('rapor_entries', localDB.rapor.entries))
+    push('Saha Raporu Kayıtları', sbInsertEntities('rapor_entries', localDB.rapor.entries))
   if (localDB.rapor?.ekipler?.length)
     push('Ekipler', sbInsertRaporEkipler(localDB.rapor.ekipler))
   if (localDB.tutanaklar?.length)
     push('Tutanaklar', sbInsertEntities('tutanaklar', localDB.tutanaklar))
   if (localDB.gunlukIsler?.length)
-    push('Gunluk Isler', sbInsertEntities('gunluk_isler', localDB.gunlukIsler))
+    push('Günlük İşler', sbInsertEntities('gunluk_isler', localDB.gunlukIsler))
   if (localDB.ihtiyaclar?.length)
-    push('Ihtiyac Listeleri', sbInsertEntities('ihtiyac_listeleri', localDB.ihtiyaclar))
+    push('İhtiyaç Listeleri', sbInsertEntities('ihtiyac_listeleri', localDB.ihtiyaclar))
   if (localDB.faturalar?.length)
     push('Faturalar', sbInsertEntities('faturalar', localDB.faturalar))
   if (localDB.katalog?.length)
     push('Katalog', sbInsertEntities('katalog', localDB.katalog))
   if (localDB.gecici?.lib?.length)
-    push('Gecici Elektrik Kutuphanesi', sbInsertEntities('gecici_lib', localDB.gecici.lib))
+    push('Geçici Elektrik Kütüphanesi', sbInsertEntities('gecici_lib', localDB.gecici.lib))
   if (localDB.gecici?.moves?.length)
-    push('Gecici Elektrik Hareketleri', sbInsertEntities('gecici_moves', localDB.gecici.moves))
+    push('Geçici Elektrik Hareketleri', sbInsertEntities('gecici_moves', localDB.gecici.moves))
   if (localDB.gecici?.orders?.length)
-    push('Gecici Elektrik Siparisleri', sbInsertEntities('gecici_orders', localDB.gecici.orders))
+    push('Geçici Elektrik Siparişleri', sbInsertEntities('gecici_orders', localDB.gecici.orders))
   if (localDB.proje?.buildings?.length)
     push('Binalar', sbInsertProjeBuildings(localDB.proje.buildings))
   if (localDB.proje?.sections?.length)
-    push('Bolumler', sbInsertProjeSections(localDB.proje.sections))
+    push('Bölümler', sbInsertProjeSections(localDB.proje.sections))
   if (localDB.proje?.sartnames?.length)
-    push('Sartname Tanimlari', sbInsertEntities('proje_sartnames', localDB.proje.sartnames))
+    push('Şartname Tanımları', sbInsertEntities('proje_sartnames', localDB.proje.sartnames))
   if (localDB.proje?.materials?.length)
-    push('Malzeme Kutuphanesi', sbInsertEntities('proje_materials', localDB.proje.materials))
+    push('Malzeme Kütüphanesi', sbInsertEntities('proje_materials', localDB.proje.materials))
   if (localDB.proje?.specs?.length)
     push('Spesifikasyon Kalemleri', sbInsertEntities('proje_specs', localDB.proje.specs))
   if (localDB.proje?.items?.length)
-    push('Alim/Hareket Kayitlari', sbInsertEntities('proje_items', localDB.proje.items))
+    push('Alım/Hareket Kayıtları', sbInsertEntities('proje_items', localDB.proje.items))
   if (localDB.proje?.orders?.length)
-    push('Siparisler', sbInsertEntities('proje_orders', localDB.proje.orders))
+    push('Siparişler', sbInsertEntities('proje_orders', localDB.proje.orders))
   // BORCLAR ayni tabloda (tur:'borc') ama tarayici onlari yuklemede proje.orders'tan
   // proje.borclar'a ayirir (index.html borcAyir) - yedek bellekteki DB'den alindigi icin
   // burada ayrica yazilmazsa geri yuklemede butun borclar sessizce kaybolurdu
   if (localDB.proje?.borclar?.length)
-    push('Borclar', sbInsertEntities('proje_orders', localDB.proje.borclar))
+    push('Borçlar', sbInsertEntities('proje_orders', localDB.proje.borclar))
   if (localDB.proje?.binaModelleri?.length)
     push('3D Bina Modelleri', sbInsertEntities('proje_bina_modelleri', localDB.proje.binaModelleri))
   if (localDB.proje?.alternatives?.length)
-    push('Alternatif Urunler', sbInsertEntities('proje_alternatives', localDB.proje.alternatives))
+    push('Alternatif Ürünler', sbInsertEntities('proje_alternatives', localDB.proje.alternatives))
   if (localDB.proje?.lokasyonlar?.length)
     push('Lokasyonlar', sbInsertEntities('proje_lokasyonlar', localDB.proje.lokasyonlar))
   if (localDB.companies?.length)
-    push('Sirketler', sbInsertEntities('companies', localDB.companies))
+    push('Şirketler', sbInsertEntities('companies', localDB.companies))
   if (localDB.meta?.audit?.length)
-    push('Denetim Kaydi', (async () => {
+    push('Denetim Kaydı', (async () => {
       /* audit girdileri id tasimaz; bayt/satir sinirina gore parcalanarak yazilir.
          yedek:true - sunucu bu satirlarin kullanici/rol/zaman alanlarini EZMESIN
          (bkz. api/veri.js damgala): yedekteki kayit gecmisi oldugu gibi geri

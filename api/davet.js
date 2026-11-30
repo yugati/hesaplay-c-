@@ -13,7 +13,7 @@ import { adUyumlu } from '../lib/adSutunu.js'
 import sahaLink from '../lib/sahaLink.js'
 import belgeLink from '../lib/belgeLink.js'
 
-const ROL_AD = { admin: 'Yonetici', izleyici: 'Izleyici', saha_personeli: 'Saha Personeli' }
+const ROL_AD = { admin: 'Yönetici', izleyici: 'İzleyici', saha_personeli: 'Saha Personeli' }
 // E-postaya giden dogrulama kodunun (ve onu tasiyan kayit tokeninin) omru
 const DOGRULAMA_GECERLILIK_DK = 15
 
@@ -48,7 +48,7 @@ export default async function handler(req, res) {
   if (!action) return davetOnizle(req, res, token)
   if (action === 'kabul') return davetKabul(req, res, token)
   if (action === 'dogrula') return davetDogrula(req, res, token)
-  res.status(404).json({ error: 'Bulunamadi' })
+  res.status(404).json({ error: 'Bulunamadı' })
 }
 
 // Gecerli (kullanilmamis, suresi dolmamis) daveti dondurur, yoksa null.
@@ -66,7 +66,7 @@ async function orgAdi(orgId) {
 }
 
 function kilitYaniti(res, sn) {
-  res.status(429).json({ error: 'Cok fazla deneme. ' + kalanMetin(sn) + ' sonra tekrar deneyin.' })
+  res.status(429).json({ error: 'Çok fazla deneme. ' + kalanMetin(sn) + ' sonra tekrar deneyin.' })
 }
 
 /* Kayit ekrani, form gostermeden once daveti onizler: hangi organizasyon, hangi
@@ -88,13 +88,13 @@ async function davetOnizle(req, res, token) {
     const davet = await gecerliDavet(token)
     if (!davet) {
       await hataliDeneme(kilitAnahtari, ip)
-      res.status(404).json({ error: 'Davet kodu gecersiz veya suresi dolmus' })
+      res.status(404).json({ error: 'Davet kodu geçersiz veya süresi dolmuş' })
       return
     }
     res.status(200).json({ orgAd: await orgAdi(davet.org_id), email: davet.email || '', role: davet.role, roleAd: ROL_AD[davet.role] || davet.role })
   } catch (e) {
-    console.error('davet GET basarisiz', e)
-    res.status(500).json({ error: 'Sunucu hatasi' })
+    console.error('davet GET başarısız', e)
+    res.status(500).json({ error: 'Sunucu hatası' })
   }
 }
 
@@ -126,11 +126,11 @@ async function davetKabul(req, res, token) {
   const username = String(govde.username || '').trim()
   const email = String(govde.email || '').trim()
   const password = govde.password
-  if (!ad || !username || !email || !password) { res.status(400).json({ error: 'Ad, kullanici adi, e-posta ve sifre gerekli' }); return }
+  if (!ad || !username || !email || !password) { res.status(400).json({ error: 'Ad, kullanıcı adı, e-posta ve şifre gerekli' }); return }
 
   const ip = istekIp(req)
   const kilitAnahtari = 'davet:' + ip
-  const kayitAnahtari = 'kayit:' + email.toLowerCase()
+  const kayitAnahtari = 'kayıt:' + email.toLowerCase()
   let kilit = await girisKilitli(kilitAnahtari, ip)
   if (!kilit.kilitli) kilit = await girisKilitli(kayitAnahtari, ip)
   if (kilit.kilitli) { kilitYaniti(res, kilit.kalanSn); return }
@@ -139,16 +139,16 @@ async function davetKabul(req, res, token) {
     const davet = await gecerliDavet(token)
     if (!davet) {
       await hataliDeneme(kilitAnahtari, ip)
-      res.status(404).json({ error: 'Davet kodu gecersiz veya suresi dolmus' })
+      res.status(404).json({ error: 'Davet kodu geçersiz veya süresi dolmuş' })
       return
     }
 
     if (ad.length > 60) { res.status(400).json({ error: 'Ad en fazla 60 karakter olabilir' }); return }
     if (!KULLANICI_ADI_KURAL.test(username)) {
-      res.status(400).json({ error: 'Kullanici adi 3-30 karakter olmali; harf, rakam, nokta, tire ve alt cizgi kullanilabilir' })
+      res.status(400).json({ error: 'Kullanıcı adı 3-30 karakter olmalı; harf, rakam, nokta, tire ve alt çizgi kullanılabilir' })
       return
     }
-    if (email.length > 120 || !EPOSTA_KURAL.test(email)) { res.status(400).json({ error: 'E-posta adresi gecersiz' }); return }
+    if (email.length > 120 || !EPOSTA_KURAL.test(email)) { res.status(400).json({ error: 'E-posta adresi geçersiz' }); return }
     const kuralHatasi = sifreKurallari(password, username)
     if (kuralHatasi) { res.status(400).json({ error: kuralHatasi }); return }
 
@@ -156,8 +156,8 @@ async function davetKabul(req, res, token) {
     const { data: ayniAd, error: adErr } = await supabaseAdmin
       .from('users').select('id').ilike('username', likeKacis(username)).limit(1)
     if (adErr) throw adErr
-    if (ayniAd && ayniAd.length) { res.status(409).json({ error: 'Bu kullanici adi zaten var', code: '23505' }); return }
-    if (await epostaKullanimda(email)) { res.status(409).json({ error: 'Bu e-posta ile kayitli bir hesap zaten var', code: 'eposta' }); return }
+    if (ayniAd && ayniAd.length) { res.status(409).json({ error: 'Bu kullanıcı adı zaten var', code: '23505' }); return }
+    if (await epostaKullanimda(email)) { res.status(409).json({ error: 'Bu e-posta ile kayıtlı bir hesap zaten var', code: 'eposta' }); return }
 
     const kod = String(crypto.randomInt(1000000)).padStart(6, '0')
     const kayit = { inv: davet.id, ad, username, email, ph: await hashPassword(password), n: crypto.randomBytes(8).toString('hex') }
@@ -165,22 +165,22 @@ async function davetKabul(req, res, token) {
 
     const gonderim = await epostaGonder({
       to: email,
-      subject: 'Dogrulama kodunuz: ' + kod,
+      subject: 'Doğrulama kodunuz: ' + kod,
       html: dogrulamaEpostaHtml({ orgAd: await orgAdi(davet.org_id), kod, dakika: DOGRULAMA_GECERLILIK_DK }),
     })
     if (!gonderim.sent) {
       /* E-POSTA GIDEMEDIYSE KAYIT ILERLEMEZ - dogrulamayi atlayan bir yol yoktur.
          Tek istisna yerel gelistirme (Vercel disi): kod sunucu konsoluna yazilir
          ki Resend kurulmadan akis denenebilsin. Canlida bu dal hic calismaz. */
-      if (process.env.VERCEL) { res.status(502).json({ error: 'Dogrulama e-postasi gonderilemedi. Yoneticinize haber verin.' }); return }
-      console.warn('davet: e-posta gonderilemedi - YEREL GELISTIRME dogrulama kodu (' + email + '): ' + kod)
+      if (process.env.VERCEL) { res.status(502).json({ error: 'Doğrulama e-postası gönderilemedi. Yöneticinize haber verin.' }); return }
+      console.warn('davet: e-posta gönderilemedi - YEREL GELİŞTİRME doğrulama kodu (' + email + '): ' + kod)
     }
     await hataliDeneme(kayitAnahtari, ip)   // gonderim sayaci - bkz. bastaki not
 
     res.status(200).json({ kayit: kayitImzala(kayit, DOGRULAMA_GECERLILIK_DK * 60), email, dakika: DOGRULAMA_GECERLILIK_DK })
   } catch (e) {
-    console.error('davet kabul basarisiz', e)
-    res.status(500).json({ error: e.message || 'Sunucu hatasi' })
+    console.error('davet kabul başarısız', e)
+    res.status(500).json({ error: e.message || 'Sunucu hatası' })
   }
 }
 
@@ -195,19 +195,19 @@ async function davetDogrula(req, res, token) {
   const kayit = kayitCoz(govde.kayit)
   // kayit.inv: ayni anahtarla imzalanan sifre sifirlama tokeni (lib/sifreSifirla.js) burada gecmez
   if (!kayit || !kayit.inv || !kod) {
-    res.status(400).json({ error: 'Dogrulama suresi doldu. Kodu yeniden isteyin.', code: 'sure' })
+    res.status(400).json({ error: 'Doğrulama süresi doldu. Kodu yeniden isteyin.', code: 'sure' })
     return
   }
 
   const ip = istekIp(req)
-  const kayitAnahtari = 'kayit:' + kayit.email.toLowerCase()
+  const kayitAnahtari = 'kayıt:' + kayit.email.toLowerCase()
   const kilit = await girisKilitli(kayitAnahtari, ip)
   if (kilit.kilitli) { kilitYaniti(res, kilit.kalanSn); return }
 
   try {
     const davet = await gecerliDavet(token)
     if (!davet || davet.id !== kayit.inv) {
-      res.status(404).json({ error: 'Davet kodu gecersiz veya suresi dolmus' })
+      res.status(404).json({ error: 'Davet kodu geçersiz veya süresi dolmuş' })
       return
     }
 
@@ -215,7 +215,7 @@ async function davetDogrula(req, res, token) {
     if (beklenen.length !== gelen.length || !crypto.timingSafeEqual(beklenen, gelen)) {
       const d = await hataliDeneme(kayitAnahtari, ip)
       if (d.kilitSn) kilitYaniti(res, d.kilitSn)
-      else res.status(400).json({ error: 'Dogrulama kodu hatali', code: 'kod' })
+      else res.status(400).json({ error: 'Doğrulama kodu hatalı', code: 'kod' })
       return
     }
 
@@ -252,7 +252,7 @@ async function davetDogrula(req, res, token) {
     if (insErr) {
       // Form ile dogrulama arasinda ayni ad/e-posta baskasinca alinmis olabilir
       if (insErr.code === '23505' || String(insErr.message).includes('unique')) {
-        res.status(409).json({ error: 'Bu kullanici adi veya e-posta az once baska bir hesapta kullanildi', code: '23505' })
+        res.status(409).json({ error: 'Bu kullanıcı adı veya e-posta az önce başka bir hesapta kullanıldı', code: '23505' })
       } else {
         throw insErr
       }
@@ -270,11 +270,11 @@ async function davetDogrula(req, res, token) {
     // icin kaydi burada yazilir, yoksa bu yoldan gelen kullanici loga hic dusmez.
     await denetimYaz(user.org_id, {
       user: user.username, role: user.role, action: 'login', ip,
-      detail: 'Davetle hesap acildi, e-posta dogrulandi (' + kayit.email + ')',
+      detail: 'Davetle hesap açıldı, e-posta doğrulandı (' + kayit.email + ')',
     })
     res.status(201).json({ user: safeUser, token: sessionToken })
   } catch (e) {
-    console.error('davet dogrula basarisiz', e)
-    res.status(500).json({ error: e.message || 'Sunucu hatasi' })
+    console.error('davet doğrula başarısız', e)
+    res.status(500).json({ error: e.message || 'Sunucu hatası' })
   }
 }

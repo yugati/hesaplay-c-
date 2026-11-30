@@ -46,8 +46,21 @@
     if(m10>=2&&m10<=4&&(m100<12||m100>14)) return az;
     return cok;
   }
+  // Sözlük anahtarları doğru Türkçe yazılır. Eski kayıtlarda (geçmiş notları, günlükler) ve bazı iç
+  // etiketlerde metin hâlâ noktasız/şapkasız (ASCII) durabilir: tam eşleşme yoksa harfleri
+  // sadeleştirilmiş anahtarla bir kez daha bakılır ("Siparis" -> "Sipariş" kaydının çevirisi).
+  var SOZ_DUZ=null;
+  var DUZ_HARF={'ç':'c','Ç':'C','ğ':'g','Ğ':'G','ı':'i','İ':'I','ö':'o','Ö':'O','ş':'s','Ş':'S','ü':'u','Ü':'U','â':'a','Â':'A','î':'i','Î':'I','û':'u','Û':'U'};
+  function duz(s){ return s.replace(/[çÇğĞıİöÖşŞüÜâÂîÎûÛ]/g,function(h){ return DUZ_HARF[h]; }); }
+  function sozBul(k){
+    var S=SOZ(), t=S[k];
+    if(t!=null&&t!=='') return t;
+    if(!SOZ_DUZ){ SOZ_DUZ={}; for(var a in S){ var d=duz(a); if(!(d in SOZ_DUZ)) SOZ_DUZ[d]=S[a]; } }
+    t=SOZ_DUZ[duz(k)];
+    return (t==null||t==='')?null:t;
+  }
   function cekirdekCevir(cekirdek,sayilar,onSayi){
-    var t=SOZ()[cekirdek]; if(t==null||t==='') return null;
+    var t=sozBul(cekirdek); if(t==null) return null;
     var i=0, son=onSayi==null?null:onSayi;
     return t.replace(/#|\{([^{}|]*)\|([^{}|]*)\|([^{}|]*)\}/g,function(m,a,b,c){
       if(m==='#'){ son=sayilar[i++]; return son==null?'#':son; }

@@ -103,16 +103,16 @@ function cakismaHedefi(table) {
    kisi 'proje_items' degil 'Siparis satiri' gormeli - listede bilmedigi bir tablo
    adi gorurse kaydi okumaz. Listede olmayan tablo kendi adiyla yazilir. */
 const TABLO_ADI = {
-  companies: 'Sirket', tutanaklar: 'Tutanak', alet_items: 'Araç ve gereç', alet_lib: 'Araç ve gereç kunyesi',
-  saha_panels: 'Saha panosu', saha_lines: 'Saha hatti', saha_sockets: 'Saha prizi',
-  rapor_entries: 'Rapor kaydi', gecici_lib: 'Mobilizasyon kunyesi',
-  gecici_moves: 'Mobilizasyon hareketi', gecici_orders: 'Mobilizasyon siparisi',
-  proje_sartnames: 'Sartname', proje_materials: 'Malzeme', proje_specs: 'Spesifikasyon',
-  proje_items: 'Siparis satiri', proje_orders: 'Siparis', proje_alternatives: 'Alternatif',
+  companies: 'Şirket', tutanaklar: 'Tutanak', alet_items: 'Araç ve gereç', alet_lib: 'Araç ve gereç künyesi',
+  saha_panels: 'Saha panosu', saha_lines: 'Saha hattı', saha_sockets: 'Saha prizi',
+  rapor_entries: 'Rapor kaydı', gecici_lib: 'Mobilizasyon künyesi',
+  gecici_moves: 'Mobilizasyon hareketi', gecici_orders: 'Mobilizasyon siparişi',
+  proje_sartnames: 'Şartname', proje_materials: 'Malzeme', proje_specs: 'Spesifikasyon',
+  proje_items: 'Sipariş satırı', proje_orders: 'Sipariş', proje_alternatives: 'Alternatif',
   proje_bina_modelleri: 'Bina modeli', proje_lokasyonlar: 'Lokasyon',
-  gunluk_isler: 'Gunluk is', ihtiyac_listeleri: 'Ihtiyac listesi', faturalar: 'Fatura', katalog: 'Katalog kaydi',
-  app_settings: 'Ayar', saha_settings: 'Saha ayari', rapor_ekipler: 'Ekip',
-  proje_buildings: 'Bina', proje_sections: 'Bolum',
+  gunluk_isler: 'Günlük iş', ihtiyac_listeleri: 'İhtiyaç listesi', faturalar: 'Fatura', katalog: 'Katalog kaydı',
+  app_settings: 'Ayar', saha_settings: 'Saha ayarı', rapor_ekipler: 'Ekip',
+  proje_buildings: 'Bina', proje_sections: 'Bölüm',
 }
 
 /* TARAYICIDAN GELEN DENETIM KAYDININ KIMLIGI SUNUCUDA DAMGALANIR.
@@ -137,7 +137,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return hata(res, 405, 'Method not allowed')
 
   const claims = await requireAuth(req)
-  if (!claims) return hata(res, 401, 'Oturum gecersiz')
+  if (!claims) return hata(res, 401, 'Oturum geçersiz')
 
   const g = req.body || {}
   const { op, table } = g
@@ -172,7 +172,7 @@ export default async function handler(req, res) {
     if (typeof claims.bir === 'string' && claims.bir) birim = claims.bir
     if (!kullanici || !org || !tasari || !birim) {
       const { data } = await supabaseAdmin.from('users').select('role, sections, permissions, org_id, tasari_id, birim_id').eq('id', claims.sub).maybeSingle()
-      if (!data) return hata(res, 401, 'Kullanici bulunamadi - yeniden giris yapin')
+      if (!data) return hata(res, 401, 'Kullanıcı bulunamadı - yeniden giriş yapın')
       kullanici = kullanici || { role: data.role, sections: data.sections || [], permissions: data.permissions || {} }
       org = org || data.org_id || VARSAYILAN_ORG
       tasari = tasari || data.tasari_id || VARSAYILAN_TASARI
@@ -225,25 +225,25 @@ export default async function handler(req, res) {
 
     if (op === 'select') {
       const kolon = g.columns || 'id, data'
-      if (!SUTUNLAR.has(kolon)) return hata(res, 400, 'Izin verilmeyen sutun secimi')
+      if (!SUTUNLAR.has(kolon)) return hata(res, 400, 'İzin verilmeyen sütun seçimi')
       for (const s of (g.order || [])) {
-        if (!SIRA_SUTUNLARI.has(s.col)) return hata(res, 400, 'Izin verilmeyen siralama sutunu')
+        if (!SIRA_SUTUNLARI.has(s.col)) return hata(res, 400, 'İzin verilmeyen sıralama sütunu')
       }
-      if (g.eq && !ESLESME_SUTUNLARI.has(g.eq.col)) return hata(res, 400, 'Izin verilmeyen eslesme sutunu')
+      if (g.eq && !ESLESME_SUTUNLARI.has(g.eq.col)) return hata(res, 400, 'İzin verilmeyen eşleşme sütunu')
       // in: artimli yuklemede YALNIZCA degisen satirlarin verisini istemek icin
       if (g.in) {
-        if (!ESLESME_SUTUNLARI.has(g.in.col)) return hata(res, 400, 'Izin verilmeyen eslesme sutunu')
-        if (!Array.isArray(g.in.vals) || !g.in.vals.length) return hata(res, 400, 'Deger listesi bos')
-        if (g.in.vals.length > MAX_SATIR) return hata(res, 400, 'Tek istekte en fazla ' + MAX_SATIR + ' kayit')
+        if (!ESLESME_SUTUNLARI.has(g.in.col)) return hata(res, 400, 'İzin verilmeyen eşleşme sütunu')
+        if (!Array.isArray(g.in.vals) || !g.in.vals.length) return hata(res, 400, 'Değer listesi boş')
+        if (g.in.vals.length > MAX_SATIR) return hata(res, 400, 'Tek istekte en fazla ' + MAX_SATIR + ' kayıt')
       }
       if (Array.isArray(g.range)) {
         const [f, t] = g.range
         if (!Number.isInteger(f) || !Number.isInteger(t) || f < 0 || t < f || t - f >= MAX_SATIR) {
-          return hata(res, 400, 'Gecersiz aralik')
+          return hata(res, 400, 'Geçersiz aralık')
         }
       }
       if (g.limit != null && (!Number.isInteger(g.limit) || g.limit < 1 || g.limit > MAX_SATIR)) {
-        return hata(res, 400, 'Gecersiz limit')
+        return hata(res, 400, 'Geçersiz limit')
       }
 
       // Sorgu her seferinde YENIDEN kurulur: PostgREST builder'i tek kullanimliktir,
@@ -290,8 +290,8 @@ export default async function handler(req, res) {
 
     if (op === 'insert' || op === 'upsert') {
       const rows = g.rows
-      if (!Array.isArray(rows) || !rows.length) return hata(res, 400, 'Satir yok')
-      if (rows.length > MAX_SATIR) return hata(res, 400, 'Tek istekte en fazla ' + MAX_SATIR + ' satir')
+      if (!Array.isArray(rows) || !rows.length) return hata(res, 400, 'Satır yok')
+      if (rows.length > MAX_SATIR) return hata(res, 400, 'Tek istekte en fazla ' + MAX_SATIR + ' satır')
       /* YEDEKTEN GERI YUKLEME denetim kaydinda DAMGALANMAZ. Damgalansaydi geri
          yuklenen her tarihi kayit "bugun, geri yukleyen kisi" olarak yazilir,
          yani yedegin tasidigi gecmis yok olurdu. Bu kapi dar tutulur: yalnizca
@@ -300,7 +300,7 @@ export default async function handler(req, res) {
          yetki vermez. Yetkisi olmayan icin istek reddedilir; sessizce damgalanip
          gecilseydi yedek bozuk geri yuklenirdi. */
       if (table === 'audit_log' && g.yedek && !denetimGorebilir(kullanici)) {
-        return hata(res, 403, 'Denetim kaydini geri yuklemek icin denetim yetkisi gerekir')
+        return hata(res, 403, 'Denetim kaydını geri yüklemek için denetim yetkisi gerekir')
       }
       /* org_id ve tasari_id her satira ZORLA yazilir: istemci gondermis olsa
          bile ezilir. tasari_id yalnizca damgalanan tablolara eklenir - ortak
@@ -308,7 +308,7 @@ export default async function handler(req, res) {
          exist" ile patlardi. */
       let govde = (table === 'audit_log' && !g.yedek) ? damgala(rows, claims) : rows
       if (faturaSahipligi) {
-        if (op !== 'insert') return hata(res, 403, 'Toplu fatura yazimi yalnizca yoneticiye acik')
+        if (op !== 'insert') return hata(res, 403, 'Toplu fatura yazımı yalnızca yöneticiye açık')
         for (const r of rows) {
           const k = faturaYazmaKontrol(kullanici, claims.username, 'insert', null, r && r.data)
           if (!k.ok) return hata(res, k.kod, k.mesaj)
@@ -331,8 +331,8 @@ export default async function handler(req, res) {
     }
 
     if (op === 'update') {
-      if (!g.eq || !ESLESME_SUTUNLARI.has(g.eq.col)) return hata(res, 400, 'Gecersiz eslesme')
-      if (!g.patch || typeof g.patch !== 'object') return hata(res, 400, 'Gecersiz guncelleme')
+      if (!g.eq || !ESLESME_SUTUNLARI.has(g.eq.col)) return hata(res, 400, 'Geçersiz eşleşme')
+      if (!g.patch || typeof g.patch !== 'object') return hata(res, 400, 'Geçersiz güncelleme')
       /* org_id ve tasari_id guncellenemez: bir kaydi baska organizasyona ya da
          baska projeye tasimak bu uctan yapilamaz. Yapilabilseydi, tek bir
          'update' istegiyle bir tasarinin butun siparisleri digerine gecirilebilir
@@ -342,7 +342,7 @@ export default async function handler(req, res) {
       delete yama.tasari_id
       delete yama.birim_id   // kayit bu uctan baska birime de tasinamaz
       if (faturaSahipligi) {
-        if (g.eq.col !== 'id' || !yama.data) return hata(res, 400, 'Fatura yalnizca kimligiyle ve govdesiyle guncellenebilir')
+        if (g.eq.col !== 'id' || !yama.data) return hata(res, 400, 'Fatura yalnızca kimliğiyle ve gövdesiyle güncellenebilir')
         const eski = await faturaEski(g.eq.val)
         const k = faturaYazmaKontrol(kullanici, claims.username, 'update', eski, yama.data)
         if (!k.ok) return hata(res, k.kod, k.mesaj)
@@ -365,23 +365,23 @@ export default async function handler(req, res) {
       // Bu filtreler tek basina gecerli bir silme kosuludur: 'all' bu haliyle
       // "bu projenin tum satirlari" demektir, tablonun tamami degil.
       if (faturaSahipligi) {
-        if (g.all || g.in || !g.eq || g.eq.col !== 'id') return hata(res, 403, 'Toplu fatura silme yalnizca yoneticiye acik')
+        if (g.all || g.in || !g.eq || g.eq.col !== 'id') return hata(res, 403, 'Toplu fatura silme yalnızca yöneticiye açık')
         const k = faturaYazmaKontrol(kullanici, claims.username, 'delete', await faturaEski(g.eq.val), null)
         if (!k.ok) return hata(res, k.kod, k.mesaj)
       }
       let d = kapsa(q.delete())
       if (!g.all) {
         if (g.in) {
-          if (!ESLESME_SUTUNLARI.has(g.in.col)) return hata(res, 400, 'Izin verilmeyen eslesme sutunu')
-          if (!Array.isArray(g.in.vals) || !g.in.vals.length) return hata(res, 400, 'Deger listesi bos')
-          if (g.in.vals.length > MAX_SATIR) return hata(res, 400, 'Tek istekte en fazla ' + MAX_SATIR + ' kayit')
+          if (!ESLESME_SUTUNLARI.has(g.in.col)) return hata(res, 400, 'İzin verilmeyen eşleşme sütunu')
+          if (!Array.isArray(g.in.vals) || !g.in.vals.length) return hata(res, 400, 'Değer listesi boş')
+          if (g.in.vals.length > MAX_SATIR) return hata(res, 400, 'Tek istekte en fazla ' + MAX_SATIR + ' kayıt')
           d = d.in(g.in.col, g.in.vals)
         } else if (g.eq) {
-          if (!ESLESME_SUTUNLARI.has(g.eq.col)) return hata(res, 400, 'Izin verilmeyen eslesme sutunu')
+          if (!ESLESME_SUTUNLARI.has(g.eq.col)) return hata(res, 400, 'İzin verilmeyen eşleşme sütunu')
           d = d.eq(g.eq.col, g.eq.val)
         } else {
           // eslesmesiz silme = tum organizasyonu silme; kazara olmasin diye acikca reddedilir
-          return hata(res, 400, 'Silme kosulu belirtilmedi')
+          return hata(res, 400, 'Silme koşulu belirtilmedi')
         }
       }
       const { error } = await d
@@ -393,7 +393,7 @@ export default async function handler(req, res) {
          'Denetim kaydi temizlendi' olarak ayrica kaydediliyor, cift yazilmasin. */
       if (table !== 'audit_log') {
         const ad = TABLO_ADI[table] || table
-        const kac = g.all ? 'TUMU' : (g.in ? g.in.vals.length + ' kayit' : '1 kayit')
+        const kac = g.all ? 'TÜMÜ' : (g.in ? g.in.vals.length + ' kayıt' : '1 kayıt')
         const hedef = g.all ? '' : (g.in ? '' : ' (' + g.eq.col + ': ' + g.eq.val + ')')
         await denetimYaz(org, {
           user: claims.username, role: claims.role,
@@ -410,11 +410,11 @@ export default async function handler(req, res) {
       return
     }
 
-    return hata(res, 400, 'Bilinmeyen islem: ' + op)
+    return hata(res, 400, 'Bilinmeyen işlem: ' + op)
   } catch (e) {
     // Postgres hata kodu istemciye GECIRILIR: sbFetchRange zaman asimi kodunu (57014)
     // gorup araligi kucultup yeniden deniyor - kod kaybolursa o kurtarma calismaz.
     console.error('veri:', op, table, e && e.code, e && e.message)
-    res.status(500).json({ error: e.message || 'Veritabani hatasi', code: e.code })
+    res.status(500).json({ error: e.message || 'Veritabanı hatası', code: e.code })
   }
 }

@@ -25,7 +25,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return }
 
   const { username, password, rememberMe } = req.body || {}
-  if (!username || !password) { res.status(400).json({ error: 'Kullanici adi (veya e-posta) ve sifre gerekli' }); return }
+  if (!username || !password) { res.status(400).json({ error: 'Kullanıcı adı (veya e-posta) ve şifre gerekli' }); return }
 
   /* KULLANICI ADI VEYA E-POSTA: 'username' alani ikisini de tasiyabilir (bkz.
      lib/kimlik.js kullaniciBul). Kullanici, kilit kontrolunden ONCE bulunur ki
@@ -36,8 +36,8 @@ export default async function handler(req, res) {
   try {
     user = await kullaniciBul(username)
   } catch (e) {
-    console.error('login: kullanici sorgusu basarisiz', e)
-    res.status(500).json({ error: 'Sunucu hatasi' })
+    console.error('login: kullanıcı sorgusu başarısız', e)
+    res.status(500).json({ error: 'Sunucu hatası' })
     return
   }
   const hesap = user ? user.username : String(username).trim()
@@ -51,7 +51,7 @@ export default async function handler(req, res) {
        kilidin amaci tam da bu maliyeti sifirlamak. Kilit olayi, BASLADIGI anda
        bir kez kaydediliyor (asagidaki basarisiz()); kilit suresince gelen
        tekrarlar zaten ayni olayin devami. */
-    res.status(429).json({ error: 'Cok fazla hatali deneme. ' + kalanMetin(kilit.kalanSn) + ' sonra tekrar deneyin.' })
+    res.status(429).json({ error: 'Çok fazla hatalı deneme. ' + kalanMetin(kilit.kalanSn) + ' sonra tekrar deneyin.' })
     return
   }
 
@@ -67,17 +67,17 @@ export default async function handler(req, res) {
       user: hesap, role: (user && user.role) || '?', action: 'girisHata', ip,
       // KULLANICI ADI SIZDIRMAZ: bu metin yalnizca denetim kaydina yazilir,
       // istemciye donen mesaj her iki durumda da aynidir (yukaridaki gerekce).
-      detail: user ? 'Sifre hatali' : 'Bilinmeyen kullanici adi',
+      detail: user ? 'Şifre hatalı' : 'Bilinmeyen kullanıcı adı',
     })
     if (d.kilitSn) {
       // Kilit yalnizca BASLADIGI anda kaydedilir - bkz. yukaridaki kilitli dali
       await denetimYaz(denetimOrg, {
         user: hesap, role: (user && user.role) || '?', action: 'kilit', ip,
-        detail: 'Hesap kilitlendi - ' + kalanMetin(d.kilitSn) + ' (' + d.sayac + ' hatali deneme)',
+        detail: 'Hesap kilitlendi - ' + kalanMetin(d.kilitSn) + ' (' + d.sayac + ' hatalı deneme)',
       })
-      res.status(429).json({ error: 'Cok fazla hatali deneme. ' + kalanMetin(d.kilitSn) + ' sonra tekrar deneyin.' })
+      res.status(429).json({ error: 'Çok fazla hatalı deneme. ' + kalanMetin(d.kilitSn) + ' sonra tekrar deneyin.' })
     } else {
-      res.status(401).json({ error: 'Kullanici adi / e-posta veya sifre hatali' })
+      res.status(401).json({ error: 'Kullanıcı adı / e-posta veya şifre hatalı' })
     }
   }
 
@@ -94,7 +94,7 @@ export default async function handler(req, res) {
       const newHash = await hashPassword(password)
       await supabaseAdmin.from('users').update({ password: newHash }).eq('id', user.id)
     } catch (e) {
-      console.warn('login: sifre hash yukseltme basarisiz (giris yine de devam eder)', e)
+      console.warn('login: şifre hash yükseltme başarısız (giriş yine de devam eder)', e)
     }
   }
 
@@ -117,7 +117,7 @@ export default async function handler(req, res) {
      sorusunun cevabi tarayiciya bagli olmaktan cikar. */
   await denetimYaz(safeUser.org_id || VARSAYILAN_ORG, {
     user: safeUser.username, role: safeUser.role, action: 'login', ip,
-    detail: 'Giris yapildi' + (rememberMe ? ' (beni hatirla)' : ''),
+    detail: 'Giriş yapıldı' + (rememberMe ? ' (beni hatırla)' : ''),
   })
   res.status(200).json({ user: safeUser, org: safeUser.org_id || VARSAYILAN_ORG, birim, konum, token })
 }

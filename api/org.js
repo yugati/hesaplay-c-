@@ -218,7 +218,7 @@ function kimlikTuret(ad) {
 
 export default async function handler(req, res) {
   const claims = await requireAuth(req)
-  if (!claims) { res.status(401).json({ error: 'Oturum gecersiz' }); return }
+  if (!claims) { res.status(401).json({ error: 'Oturum geçersiz' }); return }
 
   const org = await aktifOrg(claims)
 
@@ -235,8 +235,8 @@ export default async function handler(req, res) {
         }
         res.status(200).json({ ozet: await kapsamOzeti(ids) })
       } catch (e) {
-        console.error('org ozet basarisiz', e)
-        res.status(500).json({ error: 'Sunucu hatasi' })
+        console.error('org özet başarısız', e)
+        res.status(500).json({ error: 'Sunucu hatası' })
       }
       return
     }
@@ -307,8 +307,8 @@ export default async function handler(req, res) {
         birimYonetici: claims.role === 'admin',
       })
     } catch (e) {
-      console.error('org GET basarisiz', e)
-      res.status(500).json({ error: 'Sunucu hatasi' })
+      console.error('org GET başarısız', e)
+      res.status(500).json({ error: 'Sunucu hatası' })
     }
     return
   }
@@ -316,7 +316,7 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     const { op } = req.body || {}
     const GECERLI = ['gecis', 'yeni', 'silOnizle', 'sil', 'tasariGecis', 'tasariYeni', 'tasariKonum', 'birimGecis', 'birimYeni']
-    if (!GECERLI.includes(op)) { res.status(400).json({ error: 'Bilinmeyen islem' }); return }
+    if (!GECERLI.includes(op)) { res.status(400).json({ error: 'Bilinmeyen işlem' }); return }
 
     /* YETKI KAPISI ISLEME GORE AYRILIR - hepsi super istemez:
          gecis / yeni    -> organizasyon islemleri, super yoneticiye ozel
@@ -329,14 +329,14 @@ export default async function handler(req, res) {
       res.status(403).json({ error: 'Yetkiniz yok' }); return
     }
     if (op === 'tasariYeni' && claims.role !== 'admin') {
-      res.status(403).json({ error: 'Yeni tasari acmak icin yonetici olmalisiniz' }); return
+      res.status(403).json({ error: 'Yeni tasarı açmak için yönetici olmalısınız' }); return
     }
     // Konum tasarinin kalici bir ozelligidir (piyasa dili ondan turer) - yeni tasari acmakla ayni yetki
     if (op === 'tasariKonum' && claims.role !== 'admin') {
-      res.status(403).json({ error: 'Tasari konumunu yalnizca yonetici degistirebilir' }); return
+      res.status(403).json({ error: 'Tasarı konumunu yalnızca yönetici değiştirebilir' }); return
     }
     if (op === 'birimYeni' && claims.role !== 'admin') {
-      res.status(403).json({ error: 'Yeni birim acmak icin yonetici olmalisiniz' }); return
+      res.status(403).json({ error: 'Yeni birim açmak için yönetici olmalısınız' }); return
     }
 
     /* ─────────────────────────────────────────────────────────────────────
@@ -348,18 +348,18 @@ export default async function handler(req, res) {
        ───────────────────────────────────────────────────────────────────── */
     if (op === 'birimGecis') {
       const hedef = (req.body || {}).birim
-      if (!birimIdGecerli(hedef)) { res.status(400).json({ error: 'Gecersiz birim' }); return }
+      if (!birimIdGecerli(hedef)) { res.status(400).json({ error: 'Geçersiz birim' }); return }
       try {
         const { data: user, error: uErr } = await supabaseAdmin
           .from('users').select('*').eq('id', claims.sub).maybeSingle()
         if (uErr) throw uErr
-        if (!user) { res.status(401).json({ error: 'Kullanici bulunamadi' }); return }
+        if (!user) { res.status(401).json({ error: 'Kullanıcı bulunamadı' }); return }
         const tasari = await tasariCoz(org, claims.tas, user)
         const { data: b, error: bErr } = await supabaseAdmin
           .from('birimler').select('id, data, aktif').eq('org_id', org).eq('tasari_id', tasari).eq('id', hedef).maybeSingle()
         if (bErr) throw bErr
-        if (!b || b.aktif === false) { res.status(404).json({ error: 'Birim bulunamadi' }); return }
-        if (!birimErisebilir(user, b.id)) { res.status(403).json({ error: 'Bu birime erisim yetkiniz yok - yoneticiniz Kullanicilar ekranindan acabilir' }); return }
+        if (!b || b.aktif === false) { res.status(404).json({ error: 'Birim bulunamadı' }); return }
+        if (!birimErisebilir(user, b.id)) { res.status(403).json({ error: 'Bu birime erişim yetkiniz yok - yöneticiniz Kullanıcılar ekranından açabilir' }); return }
         const kalanMs = claims.exp ? (claims.exp * 1000 - Date.now()) : 0
         const ttl = kalanMs > SESSION_TTL_DEFAULT ? SESSION_TTL_REMEMBER : SESSION_TTL_DEFAULT
         res.status(200).json({
@@ -367,8 +367,8 @@ export default async function handler(req, res) {
           birim: b.id, ad: birimSatiri(b).ad, ttl,
         })
       } catch (e) {
-        console.error('birim gecis basarisiz', e)
-        res.status(500).json({ error: 'Sunucu hatasi' })
+        console.error('birim geçiş başarısız', e)
+        res.status(500).json({ error: 'Sunucu hatası' })
       }
       return
     }
@@ -381,10 +381,10 @@ export default async function handler(req, res) {
        ───────────────────────────────────────────────────────────────────── */
     if (op === 'birimYeni') {
       const isim = String((req.body || {}).ad || '').trim()
-      if (!isim || isim.length > 60) { res.status(400).json({ error: 'Birim adi gerekli (en fazla 60 karakter)' }); return }
+      if (!isim || isim.length > 60) { res.status(400).json({ error: 'Birim adı gerekli (en fazla 60 karakter)' }); return }
       const id = String((req.body || {}).id || '').trim() || kimlikTuret(isim)
       if (!birimIdGecerli(id)) {
-        res.status(400).json({ error: 'Kimlik yalnizca kucuk harf, rakam ve tire icerebilir (ornek: insaat)' }); return
+        res.status(400).json({ error: 'Kimlik yalnızca küçük harf, rakam ve tire içerebilir (örnek: inşaat)' }); return
       }
       try {
         const tasari = await tasariCoz(org, claims.tas, null)
@@ -395,11 +395,11 @@ export default async function handler(req, res) {
           throw error
         }
         await denetimYaz(org, { user: claims.username, role: claims.role, action: 'org', tasari,
-          detail: `Birim olusturuldu: ${isim} (${id})` })
+          detail: `Birim oluşturuldu: ${isim} (${id})` })
         res.status(201).json({ birim: { id, ad: isim, aktif: true } })
       } catch (e) {
-        console.error('birim yeni basarisiz', e)
-        res.status(500).json({ error: 'Sunucu hatasi' })
+        console.error('birim yeni başarısız', e)
+        res.status(500).json({ error: 'Sunucu hatası' })
       }
       return
     }
@@ -413,17 +413,17 @@ export default async function handler(req, res) {
        ───────────────────────────────────────────────────────────────────── */
     if (op === 'tasariGecis') {
       const hedef = (req.body || {}).tasari
-      if (!tasariIdGecerli(hedef)) { res.status(400).json({ error: 'Gecersiz tasari' }); return }
+      if (!tasariIdGecerli(hedef)) { res.status(400).json({ error: 'Geçersiz tasarı' }); return }
       try {
         const { data: user, error: uErr } = await supabaseAdmin
           .from('users').select('*').eq('id', claims.sub).maybeSingle()
         if (uErr) throw uErr
-        if (!user) { res.status(401).json({ error: 'Kullanici bulunamadi' }); return }
+        if (!user) { res.status(401).json({ error: 'Kullanıcı bulunamadı' }); return }
 
         const { data: t, error: tErr } = await supabaseAdmin
           .from('tasarilar').select('id, data, aktif').eq('org_id', org).eq('id', hedef).maybeSingle()
         if (tErr) throw tErr
-        if (!t || t.aktif === false) { res.status(404).json({ error: 'Tasari bulunamadi' }); return }
+        if (!t || t.aktif === false) { res.status(404).json({ error: 'Tasarı bulunamadı' }); return }
 
         // Kalan omur korunur: tasari degistirmek "Beni Hatirla" ile acilmis uzun
         // oturumu 1 saate dusurmesin (api/me.js ve org gecisiyle ayni olcut).
@@ -442,8 +442,8 @@ export default async function handler(req, res) {
           tasari: t.id, ad: tasariSatiri(t).ad, konum: tasariKonumu(t), birim: hedefBirim, ttl,
         })
       } catch (e) {
-        console.error('tasari gecis basarisiz', e)
-        res.status(500).json({ error: 'Sunucu hatasi' })
+        console.error('tasarı geçiş başarısız', e)
+        res.status(500).json({ error: 'Sunucu hatası' })
       }
       return
     }
@@ -454,21 +454,21 @@ export default async function handler(req, res) {
        ───────────────────────────────────────────────────────────────────── */
     if (op === 'tasariYeni') {
       const isim = String((req.body || {}).ad || '').trim()
-      if (!isim || isim.length > 60) { res.status(400).json({ error: 'Tasari adi gerekli (en fazla 60 karakter)' }); return }
+      if (!isim || isim.length > 60) { res.status(400).json({ error: 'Tasarı adı gerekli (en fazla 60 karakter)' }); return }
       const id = String((req.body || {}).id || '').trim() || kimlikTuret(isim)
       if (!tasariIdGecerli(id)) {
-        res.status(400).json({ error: 'Kimlik yalnizca kucuk harf, rakam ve tire icerebilir (ornek: sinop-ngs)' }); return
+        res.status(400).json({ error: 'Kimlik yalnızca küçük harf, rakam ve tire içerebilir (örnek: sinop-ngs)' }); return
       }
       /* KONUM ZORUNLU: tasari acilirken projenin ulkesi ve piyasa dili girilir
          (bkz. lib/tasari.js konum bolumu). Sonradan yalnizca op:'tasariKonum'. */
       const konum = konumTemizle((req.body || {}).konum)
-      if (!konum) { res.status(400).json({ error: 'Tasari konumu gerekli (ulke + piyasa dili)' }); return }
+      if (!konum) { res.status(400).json({ error: 'Tasarı konumu gerekli (ülke + piyasa dili)' }); return }
 
       try {
         const { error } = await supabaseAdmin
           .from('tasarilar').insert([{ org_id: org, id, data: { ad: isim, konum } }])
         if (error) {
-          if (error.code === '23505') { res.status(409).json({ error: 'Bu kimlikte bir tasari zaten var' }); return }
+          if (error.code === '23505') { res.status(409).json({ error: 'Bu kimlikte bir tasarı zaten var' }); return }
           throw error
         }
 
@@ -483,8 +483,8 @@ export default async function handler(req, res) {
           .from('birimler').insert([{ org_id: org, tasari_id: id, id: ilkBirim.id, data: { ad: ilkBirim.ad } }])
         if (bErr) {
           await supabaseAdmin.from('tasarilar').delete().eq('org_id', org).eq('id', id)
-          console.error('tasari yeni: ilk birim acilamadi, tasari geri alindi', bErr)
-          res.status(500).json({ error: 'Tasari olusturulamadi (birim acilamadi)' }); return
+          console.error('tasarı yeni: ilk birim açılamadı, tasarı geri alındı', bErr)
+          res.status(500).json({ error: 'Tasarı oluşturulamadı (birim açılamadı)' }); return
         }
 
         /* MIGRATION BAYRAKLARI VE MARKA LISTESI YENI TASARIYA KOPYALANIR.
@@ -508,16 +508,16 @@ export default async function handler(req, res) {
             .map(a => ({ org_id: org, tasari_id: id, birim_id: ORTAK_BIRIM, key: a.key, value: a.value }))
           if (kopya.length) await supabaseAdmin.from('app_settings').insert(kopya)
         } catch (e) {
-          console.warn('tasari: ayar kopyalanamadi:', e && e.message)
+          console.warn('tasarı: ayar kopyalanamadı:', e && e.message)
         }
 
         await denetimYaz(org, { user: claims.username, role: claims.role, action: 'org', tasari: id,
-          detail: `Tasari olusturuldu: ${isim} (${id}) - konum ${konum.il ? konum.il + ', ' : ''}${konum.ulke}, piyasa dili ${konum.dil}` })
+          detail: `Tasarı oluşturuldu: ${isim} (${id}) - konum ${konum.il ? konum.il + ', ' : ''}${konum.ulke}, piyasa dili ${konum.dil}` })
 
         res.status(201).json({ tasari: { id, ad: isim, konum, aktif: true }, birim: { ...ilkBirim, aktif: true } })
       } catch (e) {
-        console.error('tasari yeni basarisiz', e)
-        res.status(500).json({ error: 'Sunucu hatasi' })
+        console.error('tasarı yeni başarısız', e)
+        res.status(500).json({ error: 'Sunucu hatası' })
       }
       return
     }
@@ -530,23 +530,23 @@ export default async function handler(req, res) {
        ───────────────────────────────────────────────────────────────────── */
     if (op === 'tasariKonum') {
       const konum = konumTemizle((req.body || {}).konum)
-      if (!konum) { res.status(400).json({ error: 'Gecersiz konum: ulke ve piyasa dili gerekli' }); return }
+      if (!konum) { res.status(400).json({ error: 'Geçersiz konum: ülke ve piyasa dili gerekli' }); return }
       try {
         const tasari = await tasariCoz(org, claims.tas, null)
         const { data: t, error: tErr } = await supabaseAdmin
           .from('tasarilar').select('id, data, aktif').eq('org_id', org).eq('id', tasari).maybeSingle()
         if (tErr) throw tErr
-        if (!t || t.aktif === false) { res.status(404).json({ error: 'Tasari bulunamadi' }); return }
+        if (!t || t.aktif === false) { res.status(404).json({ error: 'Tasarı bulunamadı' }); return }
         const eski = tasariKonumu(t)
         const { error: uErr } = await supabaseAdmin
           .from('tasarilar').update({ data: { ...(t.data || {}), konum } }).eq('org_id', org).eq('id', tasari)
         if (uErr) throw uErr
         await denetimYaz(org, { user: claims.username, role: claims.role, action: 'org', tasari,
-          detail: `Tasari konumu degisti (${tasariSatiri(t).ad}): ${eski ? (eski.il ? eski.il + ' ' : '') + eski.ulke + '/' + eski.dil + ' isveren ' + (eski.isveren || '-') + ' resmi ' + eski.resmiDil.join('+') : 'girilmemis'} -> ${konum.il ? konum.il + ' ' : ''}${konum.ulke}/${konum.dil} isveren ${konum.isveren || '-'} resmi ${konum.resmiDil.join('+')}` })
+          detail: `Tasarı konumu değişti (${tasariSatiri(t).ad}): ${eski ? (eski.il ? eski.il + ' ' : '') + eski.ulke + '/' + eski.dil + ' işveren ' + (eski.isveren || '-') + ' resmi ' + eski.resmiDil.join('+') : 'girilmemiş'} -> ${konum.il ? konum.il + ' ' : ''}${konum.ulke}/${konum.dil} işveren ${konum.isveren || '-'} resmi ${konum.resmiDil.join('+')}` })
         res.status(200).json({ tasari, konum })
       } catch (e) {
-        console.error('tasari konum basarisiz', e)
-        res.status(500).json({ error: 'Sunucu hatasi' })
+        console.error('tasarı konum başarısız', e)
+        res.status(500).json({ error: 'Sunucu hatası' })
       }
       return
     }
@@ -557,10 +557,10 @@ export default async function handler(req, res) {
          DOSYA YOLU parcalariyla cakisamaz. Bu dar liste kazara degil - org kimligi
          hem imzali tokende hem depolama yolunda geciyor. */
       if (!orgIdGecerli(id)) {
-        res.status(400).json({ error: 'Kimlik yalnizca kucuk harf, rakam ve tire icerebilir (ornek: yuem)' }); return
+        res.status(400).json({ error: 'Kimlik yalnızca küçük harf, rakam ve tire içerebilir (örnek: yuem)' }); return
       }
       const isim = String(ad || '').trim()
-      if (!isim || isim.length > 60) { res.status(400).json({ error: 'Organizasyon adi gerekli (en fazla 60 karakter)' }); return }
+      if (!isim || isim.length > 60) { res.status(400).json({ error: 'Organizasyon adı gerekli (en fazla 60 karakter)' }); return }
 
       try {
         const { error } = await supabaseAdmin.from('organizations').insert([{ id, data: { ad: isim } }])
@@ -580,8 +580,8 @@ export default async function handler(req, res) {
           .from('tasarilar').insert([{ org_id: id, id: ilkTasariId, data: { ad: isim } }])
         if (tErr) {
           await supabaseAdmin.from('organizations').delete().eq('id', id)
-          console.error('org yeni: ilk tasari acilamadi, organizasyon geri alindi', tErr)
-          res.status(500).json({ error: 'Organizasyon olusturulamadi (tasari acilamadi)' }); return
+          console.error('org yeni: ilk tasarı açılamadı, organizasyon geri alındı', tErr)
+          res.status(500).json({ error: 'Organizasyon oluşturulamadı (tasarı açılamadı)' }); return
         }
         /* ... VE ILK TASARI EN AZ BIR BIRIMLE: acan super yoneticinin o anki
            birimi kopyalanir (kimlik + ad). Basarisizsa tasari ve organizasyon
@@ -592,21 +592,21 @@ export default async function handler(req, res) {
         if (bErr) {
           await supabaseAdmin.from('tasarilar').delete().eq('org_id', id).eq('id', ilkTasariId)
           await supabaseAdmin.from('organizations').delete().eq('id', id)
-          console.error('org yeni: ilk birim acilamadi, organizasyon geri alindi', bErr)
-          res.status(500).json({ error: 'Organizasyon olusturulamadi (birim acilamadi)' }); return
+          console.error('org yeni: ilk birim açılamadı, organizasyon geri alındı', bErr)
+          res.status(500).json({ error: 'Organizasyon oluşturulamadı (birim açılamadı)' }); return
         }
 
         // Denetim kaydi ACAN organizasyona yazilir: yeni organizasyonun kaydini
         // okuyacak kimse yok, "bunu kim acti" sorusu buradan sorulur.
         await denetimYaz(org, { user: claims.username, role: claims.role, action: 'org',
-          detail: `Organizasyon olusturuldu: ${isim} (${id})` })
+          detail: `Organizasyon oluşturuldu: ${isim} (${id})` })
 
         // Organizasyon BOS dogar; ilk kullanicisi Kullanicilar ekranindan, o
         // organizasyona GECILDIKTEN sonra acilir (api/users.js aktif org'a yazar).
         res.status(201).json({ org: { id, ad: isim, aktif: true }, tasari: { id: ilkTasariId, ad: isim, aktif: true }, birim: { ...ilkBirim, aktif: true } })
       } catch (e) {
-        console.error('org yeni basarisiz', e)
-        res.status(500).json({ error: 'Sunucu hatasi' })
+        console.error('org yeni başarısız', e)
+        res.status(500).json({ error: 'Sunucu hatası' })
       }
       return
     }
@@ -625,7 +625,7 @@ export default async function handler(req, res) {
        ───────────────────────────────────────────────────────────────────── */
     if (op === 'silOnizle' || op === 'sil') {
       const hedef = (req.body || {}).org
-      if (!orgIdGecerli(hedef)) { res.status(400).json({ error: 'Gecersiz organizasyon' }); return }
+      if (!orgIdGecerli(hedef)) { res.status(400).json({ error: 'Geçersiz organizasyon' }); return }
       try {
         // Bayrak kayittan da dogrulanir - gecis ile ayni gerekce (asagida)
         const { data: user, error: uErr } = await supabaseAdmin
@@ -633,14 +633,14 @@ export default async function handler(req, res) {
         if (uErr) throw uErr
         if (!user || !user.is_super) { res.status(403).json({ error: 'Yetkiniz yok' }); return }
 
-        if (hedef === VARSAYILAN_ORG) { res.status(400).json({ error: 'Ana organizasyon kaldirilamaz' }); return }
-        if (hedef === org) { res.status(400).json({ error: 'Icinde bulundugunuz organizasyon kaldirilamaz - once baska bir organizasyona gecin' }); return }
-        if (hedef === user.org_id) { res.status(400).json({ error: 'Kendi hesabinizin bagli oldugu organizasyon kaldirilamaz' }); return }
+        if (hedef === VARSAYILAN_ORG) { res.status(400).json({ error: 'Ana organizasyon kaldırılamaz' }); return }
+        if (hedef === org) { res.status(400).json({ error: 'İçinde bulunduğunuz organizasyon kaldırılamaz - önce başka bir organizasyona geçin' }); return }
+        if (hedef === user.org_id) { res.status(400).json({ error: 'Kendi hesabınızın bağlı olduğu organizasyon kaldırılamaz' }); return }
 
         const { data: o, error: oErr } = await supabaseAdmin
           .from('organizations').select('id, data').eq('id', hedef).maybeSingle()
         if (oErr) throw oErr
-        if (!o) { res.status(404).json({ error: 'Organizasyon bulunamadi' }); return }
+        if (!o) { res.status(404).json({ error: 'Organizasyon bulunamadı' }); return }
         const ad = orgSatiri(o).ad
 
         const dokum = await orgDokumu(hedef)
@@ -653,7 +653,7 @@ export default async function handler(req, res) {
         if (op === 'silOnizle') { res.status(200).json(ozet); return }
 
         if ((req.body || {}).onay !== hedef) {
-          res.status(400).json({ error: 'Onay icin organizasyon kimligini aynen yazin' }); return
+          res.status(400).json({ error: 'Onay için organizasyon kimliğini aynen yazın' }); return
         }
 
         // 1) Dosyalar - once, cunku satirlar silinince yollarini veren kayit kalmaz
@@ -671,8 +671,8 @@ export default async function handler(req, res) {
         const hatalar = sonuc.filter(Boolean)
         if (hatalar.length) {
           // Organizasyon kaydi SILINMEDI: listede kalir, islem tekrar denenebilir
-          console.error('org sil: yarida kaldi', hatalar)
-          res.status(500).json({ error: 'Bazi tablolar silinemedi, organizasyon yerinde birakildi: ' + hatalar.join('; ') }); return
+          console.error('org sil: yarıda kaldı', hatalar)
+          res.status(500).json({ error: 'Bazı tablolar silinemedi, organizasyon yerinde bırakıldı: ' + hatalar.join('; ') }); return
         }
         // 3) En son tasarilar ve organizasyonun kendisi
         const { error: tErr } = await supabaseAdmin.from('tasarilar').delete().eq('org_id', hedef)
@@ -682,17 +682,17 @@ export default async function handler(req, res) {
 
         const satir = ozet.tablolar.reduce((s, t) => s + t.adet, 0)
         await denetimYaz(org, { user: user.username, role: user.role, action: 'org',
-          detail: `Organizasyon kaldirildi: ${ad} (${hedef}) - ${satir} satir, ${ozet.tasari} tasari, ${ozet.dosya} dosya silindi` })
+          detail: `Organizasyon kaldırıldı: ${ad} (${hedef}) - ${satir} satır, ${ozet.tasari} tasarı, ${ozet.dosya} dosya silindi` })
         res.status(200).json({ ok: true, ...ozet })
       } catch (e) {
-        console.error('org sil basarisiz', e)
-        res.status(500).json({ error: 'Sunucu hatasi' })
+        console.error('org sil başarısız', e)
+        res.status(500).json({ error: 'Sunucu hatası' })
       }
       return
     }
 
     const hedef = (req.body || {}).org
-    if (!orgIdGecerli(hedef)) { res.status(400).json({ error: 'Gecersiz organizasyon' }); return }
+    if (!orgIdGecerli(hedef)) { res.status(400).json({ error: 'Geçersiz organizasyon' }); return }
 
     try {
       /* Bayrak TOKENDEN degil KAYITTAN da dogrulanir: super yetkisi geri alinmis
@@ -701,13 +701,13 @@ export default async function handler(req, res) {
       const { data: user, error: uErr } = await supabaseAdmin
         .from('users').select('*').eq('id', claims.sub).maybeSingle()
       if (uErr) throw uErr
-      if (!user) { res.status(401).json({ error: 'Kullanici bulunamadi' }); return }
+      if (!user) { res.status(401).json({ error: 'Kullanıcı bulunamadı' }); return }
       if (!user.is_super) { res.status(403).json({ error: 'Yetkiniz yok' }); return }
 
       const { data: o, error: oErr } = await supabaseAdmin
         .from('organizations').select('id, data, aktif').eq('id', hedef).maybeSingle()
       if (oErr) throw oErr
-      if (!o || o.aktif === false) { res.status(404).json({ error: 'Organizasyon bulunamadi' }); return }
+      if (!o || o.aktif === false) { res.status(404).json({ error: 'Organizasyon bulunamadı' }); return }
 
       // Kalan omur korunur: gecis yapmak "Beni Hatirla" ile acilmis uzun oturumu
       // 1 saate dusurmesin (api/me.js ile ayni olcut).
@@ -736,8 +736,8 @@ export default async function handler(req, res) {
         org: o.id, ad: orgSatiri(o).ad, tasari: hedefTasari, konum: tasariKonumu(hedefT), birim: hedefBirim, ttl,
       })
     } catch (e) {
-      console.error('org gecis basarisiz', e)
-      res.status(500).json({ error: 'Sunucu hatasi' })
+      console.error('org geçiş başarısız', e)
+      res.status(500).json({ error: 'Sunucu hatası' })
     }
     return
   }

@@ -20,7 +20,7 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') { res.status(405).json({ error: 'Method not allowed' }); return }
 
   const claims = await requireAuth(req)
-  if (!claims) { res.status(401).json({ error: 'Oturum gecersiz' }); return }
+  if (!claims) { res.status(401).json({ error: 'Oturum geçersiz' }); return }
 
   try {
     const org = await aktifOrg(claims)
@@ -36,7 +36,7 @@ export default async function handler(req, res) {
       yonetici: u.role === 'admin',
     })))
   } catch (e) {
-    console.error('kisiler GET basarisiz', e)
-    res.status(500).json({ error: 'Sunucu hatasi' })
+    console.error('kişiler GET başarısız', e)
+    res.status(500).json({ error: 'Sunucu hatası' })
   }
 }

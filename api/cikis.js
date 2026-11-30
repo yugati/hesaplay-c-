@@ -29,7 +29,7 @@ export default async function handler(req, res) {
 
   await denetimYaz(await aktifOrg(claims), {
     user: claims.username, role: claims.role, action: 'logout',
-    detail: (req.body && req.body.sebep === 'sure') ? 'Oturum suresi doldu' : 'Cikis yapildi',
+    detail: (req.body && req.body.sebep === 'sure') ? 'Oturum süresi doldu' : 'Çıkış yapıldı',
   })
   res.status(200).json({ ok: true })
 }
@@ -42,15 +42,15 @@ export default async function handler(req, res) {
    devretmez, yalnizca oturumlari kapatir - acik bir ekrani bulan biri en fazla
    diger cihazlari atabilir, kendi tokeni zaten gecerli. */
 async function digerOturumlariKapat(req, res, claims) {
-  if (!claims) { res.status(401).json({ error: 'Oturum gecersiz' }); return }
+  if (!claims) { res.status(401).json({ error: 'Oturum geçersiz' }); return }
   try {
     const { data: user, error } = await supabaseAdmin
       .from('users').select('*').eq('id', claims.sub).maybeSingle()
     if (error) throw error
-    if (!user) { res.status(404).json({ error: 'Kullanici bulunamadi' }); return }
+    if (!user) { res.status(404).json({ error: 'Kullanıcı bulunamadı' }); return }
     // migration_oturum_surumu.sql calistirilmamissa satirda alan da yoktur
     if (!('oturum_surumu' in user)) {
-      res.status(503).json({ error: 'Bu ozellik icin veritabani guncellemesi gerekiyor (migration_oturum_surumu.sql)', code: 'migration' })
+      res.status(503).json({ error: 'Bu özellik için veritabanı güncellemesi gerekiyor (migration_oturum_surumu.sql)', code: 'migration' })
       return
     }
     const yeni = (Number(user.oturum_surumu) || 0) + 1
@@ -63,11 +63,11 @@ async function digerOturumlariKapat(req, res, claims) {
 
     await denetimYaz(await aktifOrg(claims), {
       user: user.username, role: user.role, action: 'logout', ip: istekIp(req),
-      detail: 'Diger tum oturumlar kapatildi',
+      detail: 'Diğer tüm oturumlar kapatıldı',
     })
     res.status(200).json({ ok: true, token, ttl })
   } catch (e) {
-    console.error('cikis: diger oturumlar kapatilamadi', e)
-    res.status(500).json({ error: 'Sunucu hatasi' })
+    console.error('çıkış: diğer oturumlar kapatılamadı', e)
+    res.status(500).json({ error: 'Sunucu hatası' })
   }
 }
