@@ -40956,12 +40956,12 @@ async function slinkSablonKaydet(){
   const hepsi={...slinkSablonlar()};
   hepsi[k]={ekip:y.ekip||'', dolduran:String(y.dolduran||'').trim(), sartlar:y.sartlar.slice(), katId:y.katId||'', sure:y.sure, stokDus:!!y.stokDus, t:Date.now()};
   if(!await slinkSablonlarYaz(hepsi,'Saha linki bölüm şablonu kaydedildi: '+k)) return;
-  toast(y.cat+' şablonu kaydedildi - bölüm seçilince bu ayarlar gelir','ok');
+  toast(y.cat+' şablonu kaydedildi - bölüm seçilince ayarlar yüklenir ve link hemen oluşur','ok');
   slinkModalCiz(true);
 }
 async function slinkSablonSil(){
   const y=SLINK.yeni, k=slinkSablonAnahtar(y); if(!k||!slinkSablon(y)) return;
-  if(!confirm(`${y.cat} şablonu silinsin mi? Bölüm seçilince ayarlar artık otomatik gelmez.`)) return;
+  if(!confirm(`${y.cat} şablonu silinsin mi? Bölüm seçilince ayarlar ve link artık otomatik gelmez.`)) return;
   const hepsi={...slinkSablonlar()}; delete hepsi[k];
   if(!await slinkSablonlarYaz(hepsi,'Saha linki bölüm şablonu silindi: '+k)) return;
   toast(y.cat+' şablonu silindi'); slinkModalCiz(true);
@@ -40969,7 +40969,7 @@ async function slinkSablonSil(){
 function slinkSablonHtml(y){
   if(!y.cat) return '';
   const s=slinkSablon(y);
-  if(!s) return `<div class="slink-sablon"><span><b>${esc(y.cat)}</b> için kayıtlı şablon yok. Aşağıyı (ekip, kişi, şartname, kat, geçerlilik) doldurup kaydedin; bir dahaki sefer bölüm seçilince hazır gelsin.</span><button type="button" onclick="slinkSablonKaydet()">Şablon olarak kaydet</button></div>`;
+  if(!s) return `<div class="slink-sablon"><span><b>${esc(y.cat)}</b> için kayıtlı şablon yok. Aşağıyı (ekip, kişi, şartname, kat, geçerlilik) doldurup kaydedin; bir dahaki sefer bölüm seçilince hepsi yüklenip link kendiliğinden oluşsun.</span><button type="button" onclick="slinkSablonKaydet()">Şablon olarak kaydet</button></div>`;
   const sure=(SLINK_SURELER.find(([v])=>v===s.sure)||[])[1]||'';
   const kat=s.katId?(binaKatlar(y.bina).find(k=>k.id===s.katId)||{}).name:'';
   const ozet=[s.ekip?shortEkip(s.ekip):'', s.dolduran||'', (s.sartlar||[]).length?(s.sartlar.length+' şartname'):'', kat?'KAT '+kat:'', sure, s.stokDus===false?'stoktan düşme':''].filter(Boolean).join(' · ');
@@ -41339,11 +41339,15 @@ function slinkYeniSet(k,v){
   if(k==='cat'){ y.catOto=false; const ok=new Set(slinkSartListesi(y).map(s=>s.code)); y.sartlar=y.sartlar.filter(c=>ok.has(c)); }
   // bolum / bina degisince: once bolum sablonu (ekip, kisi, sartname, kat, sure), sonra bolume bagli
   // basliklar otomatik secilir (adam sayisi dolar), en son sartname/kat baglari (sablonun bos biraktigi alanlar)
-  if(k==='bina'||k==='cat'){ slinkSablonUygula(y); if(gyOtoSec(y)){ if(y.gySec.length) slinkGyUygula(); else y.adam=''; } slinkGyOtoUygula(); }
+  let sablonlu=false;
+  if(k==='bina'||k==='cat'){ sablonlu=slinkSablonUygula(y); if(gyOtoSec(y)){ if(y.gySec.length) slinkGyUygula(); else y.adam=''; } slinkGyOtoUygula(); }
   // ekip degisince listeden secilmis kisi yeni ekipte yoksa bosalir; elle yazilan ad kalir
   if(k==='ekip'&&!y.dolduranElle&&y.dolduran){ const k2=slinkEkipKisileri(v); if(!k2.includes(y.dolduran)&&!slinkDolduranGecmis(v,k2).includes(y.dolduran)) y.dolduran=''; }
   if(y.katId&&!slinkKatSecenek(y).some(x=>x.id===y.katId)) y.katId='';
   slinkModalCiz(true);
+  // BOLUM SECILINCE OTOMATIK LINK: kayitli sablon forma dolduysa ve form eksiksizse (ekip + kalem)
+  // yonetici "Link Olustur"a basmadan link uretilir. Sablon yoksa / eksikse form elle kalir.
+  if(k==='cat'&&sablonlu&&y.tarih&&y.bina&&y.ekip&&slinkKalemSayisi(y)){ toast(y.cat+' şablonu yüklendi - link oluşturuluyor'); slinkOlustur(); }
 }
 // sartname cipi: i = slinkSartListesi sirasi; 'hepsi' / 'hic' toplu secim
 function slinkSartSec(i){
