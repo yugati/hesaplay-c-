@@ -8746,6 +8746,12 @@ function yetkiBandiCiz(eksik){
     <button class="mini-btn" title="Kapat" onclick="yetkiBandiCiz([])">x</button></div>`;
 }
 function oturumTazeleUygula(fresh, ttl){
+  /* BASKA SEKME CIKIS YAPTIYSA OTURUMU GERI YAZMA. Oturum localStorage'da tek
+     anahtardir ve sekmeler onu paylasir: bu sekme 20 dakikada bir tazeleyip
+     anahtari yeniden yaziyordu. Oteki sekmede cikis yapan kullanici sayfayi
+     yenileyince kendini yeniden iceride buluyordu - kayit silinmis, ama bu
+     sekme onu geri koymustu. Anahtar yoksa cikis olmustur: burasi da kapanir. */
+  if(!oturumKayitliMi()){ oturumBaskaSekmedenKapandi(); return; }
   const yeniToken=fresh.__token; const yeniTtl=fresh.__ttl||ttl;
   /* __org: sunucunun bildirdigi AKTIF organizasyon. Super yonetici baska bir
      organizasyona gecmisse tazelemede korunur (api/me.js); burada yok sayilsaydi
@@ -8797,10 +8803,32 @@ function baslatOturumTazeleme(ttl){
   // 1 saatlik tokende 20 dakikada bir yenilenir - suresi dolmadan cok once
   _tazelemeZamani=setInterval(async()=>{
     if(!window.AUTH_TOKEN) return;
+    if(!oturumKayitliMi()){ oturumBaskaSekmedenKapandi(); return; }   // baska sekme cikti: sunucuya gitmeden kapan
     try{ const fresh=await sbGetUserByUsername(); if(fresh) oturumTazeleUygula(fresh, ttl); }
     catch(e){ /* gecici hata: bir sonraki turda tekrar denenir */ }
   }, 20*60*1000);
 }
+/* ─── SEKMELER ARASI CIKIS ───────────────────────────────────────────────────
+   Oturum kaydi (authSession) ayni tarayicidaki tum sekmelerde ortaktir ama
+   token her sekmenin kendi belleginde (window.AUTH_TOKEN) durur. Bir sekmede
+   cikis yapilinca (logout -> localStorage.removeItem) oteki sekmeler bunu
+   duymuyor, acik kaliyor ve tazelemede kaydi geri yaziyordu. Tarayici,
+   localStorage degisince DIGER sekmelerde 'storage' olayini kendisi atar;
+   burada o olay dinlenir: anahtar silindiyse bu sekme de kapanir.
+   Sunucuya ikinci bir cikis kaydi yazilmaz - cikan sekme yazdi. */
+function oturumKayitliMi(){ try{ return !!localStorage.getItem('authSession'); }catch(e){ return true; } }
+let _baskaSekmeKapatti=false;
+function oturumBaskaSekmedenKapandi(){
+  if(_baskaSekmeKapatti||!window.AUTH_TOKEN) return; _baskaSekmeKapatti=true;
+  if(_tazelemeZamani){ clearInterval(_tazelemeZamani); _tazelemeZamani=null; }
+  window.AUTH_TOKEN=null; CURRENT_USER=null; window.CURRENT_USER=null;
+  try{ toast('Başka bir sekmede çıkış yapıldı - giriş ekranına dönülüyor','warn'); }catch(e){}
+  setTimeout(()=>location.reload(), 1200);   // kayit yok: yenileme giris ekranini acar
+}
+window.addEventListener('storage', function(e){
+  // key null = localStorage.clear(); newValue null = anahtar silindi
+  if((e.key===null || e.key==='authSession') && e.newValue===null) oturumBaskaSekmedenKapandi();
+});
 /* Sunucu tokeni reddettiginde (401) cagrilir - src/supabase.js authFetch'ten.
    Tek sefer calisir: onlarca paralel istek ayni anda 401 alabilir. */
 let _oturumDustuGosterildi=false;
