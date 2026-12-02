@@ -193,6 +193,12 @@
       b.setAttribute('title',ip); b.setAttribute('aria-label',ip);
       b.__trYazA={title:ip,'aria-label':ip};
     }
+    // giris ekranindaki TR · RU baglantilari: aktif dil isaretlenir (metin degismez)
+    var ss=document.querySelectorAll('[data-dil-sec]');
+    for(var j=0;j<ss.length;j++){
+      var s=ss[j], on=s.getAttribute('data-dil-sec')===DIL;
+      s.classList.toggle('on',on); s.setAttribute('aria-pressed',on?'true':'false');
+    }
   }
   window.dilDegistir=function(yeni){
     yeni=yeni||(DIL==='ru'?'tr':'ru');
