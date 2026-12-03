@@ -20556,6 +20556,15 @@ function xlsAcilir(basliklar,alan,sayfa,kaynakSutun,n,stil,baslik,hata,ipucu){
 }
 // liste sayfalarinin BIRIM sutunu: sozlukteki TR yazimlar (okuyucu birimKey ile tanir)
 function xlsBirimListesi(){ return birimSozluk().map(t=>t.TR||t.k).filter(Boolean); }
+/* liste sayfalarinin ETIKET sutunu: kutuphanede kullanilan etiketler (tekil, TR sirali).
+   Etiket hucresi virgulle BIRDEN COK deger tasidigi icin dogrulama 'information'
+   duzeyindedir: liste tek etiket secmeye yarar, cok etiket yazilinca Tamam ile kalir. */
+function xlsEtiketListesi(liste){
+  const kume=new Set();
+  (liste||[]).forEach(x=>{ if(!x||x.is_deleted) return; const t=x.tags;
+    (Array.isArray(t)?t:parseTagsCell(t)).forEach(e=>{ e=String(e||'').trim(); if(e) kume.add(e); }); });
+  return [...kume].sort((a,b)=>a.localeCompare(b,'tr'));
+}
 function topmSablonIndir(){
   const wb=XLSX.utils.book_new();
   /* 1) DOLDURULACAK sayfa: yalnizca baslik satiri. Ornek satirlar bilerek AYRI
@@ -20581,9 +20590,10 @@ function topmSablonIndir(){
   const birimler=xlsBirimListesi();
   /* Bu sayfa yalnizca bilgi degil: "Yeni Urunler" sayfasindaki Kategori / Marka / Birim
      hucrelerinin ACILIR LISTESI buradan beslenir (bkz. dogrula, xlsxDondurBayt). */
-  const gecerli=[['BÖLÜM (Kategori sütununun açılır listesi - listede olmayan kabul edilmez)','MARKA (Marka sütununun açılır listesi - liste dışı da yazılabilir)','BİRİM (Birim sütununun açılır listesi)']];
-  for(let i=0;i<Math.max(bolumler.length,markalar.length,birimler.length);i++) gecerli.push([bolumler[i]||'',markalar[i]||'',birimler[i]||'']);
-  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:60},{wch:56},{wch:30}];
+  const etiketler=xlsEtiketListesi(DB.proje.materials);
+  const gecerli=[['BÖLÜM (Kategori sütununun açılır listesi - listede olmayan kabul edilmez)','MARKA (Marka sütununun açılır listesi - liste dışı da yazılabilir)','BİRİM (Birim sütununun açılır listesi)','ETİKET (Etiket sütununun açılır listesi - birden çok etiket virgülle yazılır)']];
+  for(let i=0;i<Math.max(bolumler.length,markalar.length,birimler.length,etiketler.length);i++) gecerli.push([bolumler[i]||'',markalar[i]||'',birimler[i]||'',etiketler[i]||'']);
+  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:60},{wch:56},{wch:30},{wch:50}];
   XLSX.utils.book_append_sheet(wb,wsG,'Bölümler');
   const dogrula=[
     xlsAcilir(TOPM_XLS_BASLIK,'Kategori','Bölümler','A',bolumler.length,'stop','Bölüm',
@@ -20591,7 +20601,9 @@ function topmSablonIndir(){
     xlsAcilir(TOPM_XLS_BASLIK,'Marka','Bölümler','B',markalar.length,'information','Marka',
       'Listede olmayan marka - Tamam ile kalır, kutuda "yabancı" işaretiyle görünür. Birden fazla marka virgülle ayrılır.','Listeden seçin ya da yazın'),
     xlsAcilir(TOPM_XLS_BASLIK,'Birim','Bölümler','C',birimler.length,'information','Birim',
-      'Listede olmayan birim - Tamam ile kalır; tanınmayan yazım kütüphanede olduğu gibi durur.','Listeden seçin')
+      'Listede olmayan birim - Tamam ile kalır; tanınmayan yazım kütüphanede olduğu gibi durur.','Listeden seçin'),
+    xlsAcilir(TOPM_XLS_BASLIK,'Etiket','Bölümler','D',etiketler.length,'information','Etiket',
+      'Listede olmayan ya da birden çok etiket - Tamam ile kalır. Birden çok etiket virgülle ayrılır: Yangın, Exproof','Tek etiket için listeden seçin; birden çok etiketi virgülle yazın')
   ].filter(Boolean);
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
     ['TOPLU ÜRÜN EKLEME ŞABLONU - NASIL KULLANILIR'],
@@ -20606,7 +20618,8 @@ function topmSablonIndir(){
     ['   Başlık satırını silmeyin, sütun adlarını değiştirmeyin. Sütun sırasını'],
     ['   değiştirebilir, kullanmadığınız sütunları boş bırakabilirsiniz.'],
     ['   "ÖRNEK", "Bölümler" ve bu sayfa okunmaz. "Bölümler" sayfasını SİLMEYİN:'],
-    ['   Kategori / Marka / Birim hücrelerindeki açılır listeler oradan beslenir.'],
+    ['   Kategori / Marka / Birim / Etiket hücrelerindeki açılır listeler oradan'],
+    ['   beslenir.'],
     [''],
     ['2) ZORUNLU tek alan: Malzeme İsmi. Diğerleri opsiyoneldir.'],
     ['   Resmi Adlar: adın dil parçaları, "RU: Анкер-шпилька HRD-C 10x80 | EN: Frame anchor HRD-C 10x80".'],
@@ -20625,7 +20638,9 @@ function topmSablonIndir(){
     [''],
     ['3) ÇOK DEĞERLİ HÜCRELER - hepsi aynı hücrede, VİRGÜLLE ayrılır:'],
     ['   Marka          : Hilti, Schneider'],
-    ['   Etiket         : Yangın, Exproof, HDG'],
+    ['   Etiket         : Yangın, Exproof, HDG   (açılır liste kütüphanedeki'],
+    ['                    etiketleri gösterir; birden çok etiket yazınca çıkan'],
+    ['                    uyarıda Tamam\'a basın)'],
     ['   Eş Kodlar      : TDR-121491, ESKI-4471    (AYNI ürünün bilindiği diğer'],
     ['                    kodlar - eski kod, tedarikçi kodu; ana kod yazılmaz)'],
     [''],
@@ -21552,9 +21567,10 @@ function topgSablonIndir(){
   const ozellikler=[...new Set([...GECICI_OZELLIK_ALAN.map(a=>a.ad),...DB.gecici.lib.flatMap(x=>(Array.isArray(x.tek)?x.tek:[]).map(r=>String((r&&r.k)||'').trim()))])].filter(Boolean);
   /* Bu sayfa yalnizca bilgi degil: "Yeni Malzemeler" sayfasindaki Kategori / Marka / Birim
      ve "Ozellikler" sayfasindaki Ozellik hucrelerinin ACILIR LISTESI buradan beslenir. */
-  const gecerli=[['KATEGORİ (Kategori sütununun açılır listesi - yenisi de yazılabilir)','MARKA (Marka sütununun açılır listesi - liste dışı da yazılabilir)','MALZEME CİNSİ (Ozellikler sayfasında Değer olarak yazılır)','BİRİM (Birim sütununun açılır listesi)','ÖZELLİK (Ozellikler sayfasının açılır listesi)']];
-  for(let i=0;i<Math.max(gruplar.length,markalar.length,cinsler.length,birimler.length,ozellikler.length);i++) gecerli.push([gruplar[i]||'',markalar[i]||'',cinsler[i]||'',birimler[i]||'',ozellikler[i]||'']);
-  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:58},{wch:56},{wch:44},{wch:30},{wch:40}];
+  const etiketler=xlsEtiketListesi(DB.gecici.lib);
+  const gecerli=[['KATEGORİ (Kategori sütununun açılır listesi - yenisi de yazılabilir)','MARKA (Marka sütununun açılır listesi - liste dışı da yazılabilir)','MALZEME CİNSİ (Ozellikler sayfasında Değer olarak yazılır)','BİRİM (Birim sütununun açılır listesi)','ÖZELLİK (Ozellikler sayfasının açılır listesi)','ETİKET (Etiket sütununun açılır listesi - birden çok etiket virgülle yazılır)']];
+  for(let i=0;i<Math.max(gruplar.length,markalar.length,cinsler.length,birimler.length,ozellikler.length,etiketler.length);i++) gecerli.push([gruplar[i]||'',markalar[i]||'',cinsler[i]||'',birimler[i]||'',ozellikler[i]||'',etiketler[i]||'']);
+  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:58},{wch:56},{wch:44},{wch:30},{wch:40},{wch:50}];
   XLSX.utils.book_append_sheet(wb,wsG,'Gruplar');
   const dogrula=[
     xlsAcilir(TOPG_XLS_BASLIK,'Kategori','Gruplar','A',gruplar.length,'information','Kategori',
@@ -21562,7 +21578,9 @@ function topgSablonIndir(){
     xlsAcilir(TOPG_XLS_BASLIK,'Marka','Gruplar','B',markalar.length,'information','Marka',
       'Listede olmayan marka - Tamam ile kalır. Birden fazla marka virgülle ayrılır.','Listeden seçin ya da yazın'),
     xlsAcilir(TOPG_XLS_BASLIK,'Birim','Gruplar','D',birimler.length,'information','Birim',
-      'Listede olmayan birim - Tamam ile kalır; boş bırakılırsa ADET yazılır.','Listeden seçin')
+      'Listede olmayan birim - Tamam ile kalır; boş bırakılırsa ADET yazılır.','Listeden seçin'),
+    xlsAcilir(TOPG_XLS_BASLIK,'Etiket','Gruplar','F',etiketler.length,'information','Etiket',
+      'Listede olmayan ya da birden çok etiket - Tamam ile kalır. Birden çok etiket virgülle ayrılır: Yangın, İç Mekân','Tek etiket için listeden seçin; birden çok etiketi virgülle yazın')
   ].filter(Boolean);
   const dogrulaOz=[
     xlsAcilir(TOPG_OZ_BASLIK,'Özellik','Gruplar','E',ozellikler.length,'information','Özellik',
@@ -21586,8 +21604,8 @@ function topgSablonIndir(){
     ['   olur. Başlık satırını silmeyin, sütun adlarını değiştirmeyin. Sütun'],
     ['   sırasını değiştirebilir, kullanmadığınız sütunları boş bırakabilirsiniz.'],
     ['   "ÖRNEK", "Gruplar" ve bu sayfa okunmaz. "Gruplar" sayfasını SİLMEYİN:'],
-    ['   Kategori / Marka / Birim / Özellik hücrelerindeki açılır listeler oradan'],
-    ['   beslenir.'],
+    ['   Kategori / Marka / Birim / Özellik / Etiket hücrelerindeki açılır'],
+    ['   listeler oradan beslenir.'],
     [''],
     ['2) ZORUNLU tek alan: Malzeme İsmi. Diğerleri opsiyoneldir.'],
     [''],
@@ -21676,7 +21694,9 @@ function topgSablonIndir(){
     ['    devam eder - dönüştürmeniz gerekmez.'],
     [''],
     ['14) Etiket ve Eş Kodlar hücre içinde VİRGÜLLE ayrılır'],
-    ['    (örn. "Yangın, İç Mekân"). Ağırlık birim ağırlıktır (kg).'],
+    ['    (örn. "Yangın, İç Mekân"). Etiket hücresindeki açılır liste'],
+    ['    kütüphanedeki etiketleri gösterir; birden çok etiket yazınca çıkan'],
+    ['    uyarıda Tamam\'a basın. Ağırlık birim ağırlıktır (kg).'],
     [''],
     ['15) VARYANT AİLESİ: aynı ürünün bedenleri / ölçüleri (İkaz Yeleği S, M, L)'],
     ['    aynı "Ürün Ailesi" adıyla bağlanır; "Aile Değerleri"ne o satırın'],
