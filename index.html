@@ -8632,6 +8632,10 @@ function warmLoginApi(){
 async function afterLogin(user, token, remember, opts){
   opts=opts||{};
   const btn=opts.btn, screenEl=opts.screenEl, logMsg=opts.logMsg||'Giriş yapıldı';
+  /* kimlik dogrulandi: arka plandaki yildiz deseninde kartin cevresinden ekrana bir halka yayilir
+     (veriler inerken gorunur, sonra ekran solar) */
+  const dalgaT=Date.now();
+  try{ window.rbDraw&&window.rbDraw.dalga(screenEl&&screenEl.querySelector('.login-card')); }catch(_){}
   window.AUTH_TOKEN=token;
   /* AKTIF ORGANIZASYON, VERI YUKLENMEDEN ONCE bilinmeli: onbellek anahtari ona
      bagli (src/supabase.js onbellekAnahtar). Giriste aktif org her zaman
@@ -8672,6 +8676,8 @@ async function afterLogin(user, token, remember, opts){
   localStorage.setItem('authSession', JSON.stringify({user:user, token:token, expiresAt:Date.now()+ttl, ttl:ttl, org:window.AKTIF_ORG||'', orgAd:'', tasari:window.AKTIF_TASARI||'', tasariAd:'', tasariKonum:window.AKTIF_TASARI_KONUM||null, birim:window.AKTIF_BIRIM||'', birimAd:''}));
   baslatOturumTazeleme(ttl); // token periyodik yenilensin - veri islemleri ona bagli
   if(screenEl){
+    /* dalga ekrana yayilmadan ekran solmasin: tetiklemeden itibaren en az 1,4 sn */
+    const kalan=1400-(Date.now()-dalgaT); if(window.rbDraw&&kalan>0) await new Promise(r=>setTimeout(r,kalan));
     screenEl.classList.add('fade-out');
     setTimeout(()=>{ screenEl.classList.add('hidden'); screenEl.classList.remove('fade-out'); },420);
   }
@@ -64598,6 +64604,27 @@ function nabizAlan(x,y){
   const s=Math.sin(d/(70+90*(1-C.density))-t*2.4*C.speed);
   return s<=0?0:s*s*s*s*s*s;
 }
+/* ÖZEL DALGA ("merkezden nabız" görünümü): bir elemanın (giriş kartı) çevresinden doğup ekrana
+   yayılan tek, geniş ve yumuşak bantlı halka. Odaktan bağımsız: yıldız, mercek ve uç noktalarının
+   hepsini yakar. rbDraw.dalga(el) ile tetiklenir (giriş başarılı olunca). */
+const ozel=[];
+function ozelGuncelle(dt){ for(let i=ozel.length-1;i>=0;i--){ ozel[i].yas+=dt; if(ozel[i].yas>ozel[i].omur) ozel.splice(i,1); } }
+function ozelAlan(x,y){
+  let m=0;
+  for(const o of ozel){
+    const r=o.r0+o.yas*o.hiz, dx=x-o.x, dy=y-o.y, d=Math.sqrt(dx*dx+dy*dy);
+    let v=1-Math.abs(d-r)/o.bant; if(v<=0) continue;
+    v=v*v*(3-2*v)*Math.min(1,(o.omur-o.yas)/.6); if(v>m) m=v; /* smoothstep bant: nabız gibi yumuşak */
+  }
+  return m;
+}
+function dalgaBaslat(el){
+  let x=W/2,y=H/2,r0=0;
+  if(el&&el.getBoundingClientRect){ const b=el.getBoundingClientRect(); x=b.left+b.width/2; y=b.top+b.height/2; r0=Math.max(b.width,b.height)/2; }
+  const kose=Math.max(Math.hypot(x,y),Math.hypot(W-x,y),Math.hypot(x,H-y),Math.hypot(W-x,H-y)); /* en uzak köşe */
+  const hiz=560*C.speed, bant=150;
+  ozel.push({x,y,r0,hiz,bant,yas:0,omur:(kose+bant-r0)/hiz+.3});
+}
 /* O karede kullanılacak alan fonksiyonunu ve ön hesabı seç */
 let field=()=>0;
 function alanHazirla(dt){
@@ -64622,7 +64649,9 @@ function enerji(g,aktif,dt,pirOran,oran){ /* oran: pırıltı seçim çarpanı (
     let e=g.e[i];
     if(g.r&&g.r[i]){ e+=yuk; if(e>=1){e=1;g.r[i]=0;} g.e[i]=e; continue; }
     e-=dec; if(e<0) e=0;
-    if(aktif){ const h=smooth(field(g.sx[i],g.sy[i])); if(h>e) e+=(h-e)*.16; }
+    let h=aktif?smooth(field(g.sx[i],g.sy[i])):0;
+    if(ozel.length){ const o=ozelAlan(g.sx[i],g.sy[i]); if(o>h) h=o; }
+    if(h>e) e+=(h-e)*.16;
     g.e[i]=e;
   }
   return pirOran;
@@ -64702,7 +64731,7 @@ function kare(now){
   if(!(dt>0)) dt=0; if(dt>.05) dt=.05;
   t+=dt;
 
-  alanHazirla(dt);
+  alanHazirla(dt); ozelGuncelle(dt);
   const yildizAktif=C.focus!=='lines', cizgiAktif=C.focus!=='stars';
   pirAcc=enerji(st,yildizAktif,dt,pirAcc,1);
   pirAccL=enerji(ln,cizgiAktif,dt,pirAccL,.5); /* merceklerde yarı oranda pırıltı */
@@ -64723,6 +64752,7 @@ requestAnimationFrame(kare);
 /* ── Dış arayüz ── */
 window.rbDraw={
   set(o){ if(!o) return; for(const k in o) if(k in C) C[k]=o[k]; },
+  dalga(el){ if(W&&H) dalgaBaslat(el); },
   get(){ return Object.assign({},C); }
 };
 })();
