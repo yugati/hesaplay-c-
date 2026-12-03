@@ -64489,7 +64489,14 @@ new MutationObserver(()=>{ if(cv&&W){ renkOku(); kafesCiz(); } }).observe(docume
 /* ── Sabitler ── */
 const R=24;                                  /* kafes birimi (px) */
 const ROT=-Math.PI/3;                        /* desen dönüşü: −60° */
-const DPR=Math.min(2,window.devicePixelRatio||1);
+/* Piksel oranı sınırlanmaz: tarayıcı yakınlaştırmasında (zoom) devicePixelRatio büyür, tuval o oranda
+   yeniden çizilir; desen yazı gibi her yakınlıkta keskin kalır. Tek sınır toplam piksel bütçesi (~4K). */
+const PIKSEL_BUTCE=9e6;
+let DPR=1;
+function dprHesapla(w,h){
+  const d=window.devicePixelRatio||1;
+  return Math.max(1,Math.min(d,4,Math.sqrt(PIKSEL_BUTCE/Math.max(1,w*h))));
+}
 const KENAR=60;                              /* ekran dışı pay: bu kadar taşan elemanlar da listelenir */
 const HP=Math.PI/2, TAU=Math.PI*2;
 const cs=Math.cos(ROT), sn=Math.sin(ROT);
@@ -64560,12 +64567,18 @@ function kafesCiz(){
 function boyut(){
   const w=cv.clientWidth, h=cv.clientHeight;
   if(!w||!h) return;
-  if(w===W&&h===H&&cv.width===Math.round(w*DPR)) return;
-  W=w;H=h;HV=Math.max(W,H);
+  const d=dprHesapla(w,h);
+  if(w===W&&h===H&&d===DPR&&cv.width===Math.round(w*d)) return;
+  W=w;H=h;HV=Math.max(W,H);DPR=d;
   cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
   renkOku(); kur();
 }
 window.addEventListener('resize',()=>{ if(cv) boyut(); });
+/* yakınlaştırma değişince (boyut aynı kalsa bile) piksel oranını yeniden izle */
+(function dprIzle(){
+  const d=window.devicePixelRatio||1;
+  try{ matchMedia(`(resolution: ${d}dppx)`).addEventListener('change',()=>{ if(cv) boyut(); dprIzle(); },{once:true}); }catch(_){}
+})();
 if('ResizeObserver' in window){ const ro=new ResizeObserver(()=>{ if(cv) boyut(); }); tuvaller.forEach(c=>ro.observe(c)); }
 
 /* ── Örüntüler: field(x,y) ekran noktasına 0..1 hedef verir ── */
