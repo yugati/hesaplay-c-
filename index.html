@@ -20472,9 +20472,18 @@ const TOPM_XLS_GENIS=kunyeGirilebilir(false).map(c=>({wch:c.w}));
    surumu sheetView icine <pane> yazamaz; bu yuzden dosya uretildikten sonra zip
    icindeki sayfa XML'ine pane eklenir (XLSX.CFB zip'i okuyup yazabiliyor).
    Sayfa dosyalari SheetNames sirasiyla sheet1..N.xml olarak yazilir.
-   dondur = { 'Sayfa Adi': {satir:1, sutun:1} } - satir: ustten kac satir,
-   sutun: soldan kac sutun sabit. Herhangi bir adimda hata olursa dosya
+   dondur = { 'Sayfa Adi': {satir:1, sutun:1, dogrula:[...]} } - satir: ustten kac
+   satir, sutun: soldan kac sutun sabit. Herhangi bi adimda hata olursa dosya
    dondurulmadan ama eksiksiz indirilir (XLSX.writeFile).
+   ACILIR LISTE (dogrula): SheetJS'in acik surumu veri dogrulama da yazamaz; ayni
+   yoldan sayfa XML'ine <dataValidations> eklenir. Her kayit bir SUTUNUN 2. satirdan
+   asagisina liste dogrulamasi koyar:
+     {sutun:'M', kaynak:"'Bölümler'!$A$2:$A$13", stil:'stop'|'warning'|'information',
+      baslik:'Bölüm', hata:'...', ipucu:'...'}
+   stil 'stop': liste disi deger kabul edilmez (okuyucunun da reddettigi alanlar -
+   proje bolumu). 'information': liste yalnizca yardimcidir, liste disi deger
+   Tamam ile kalir (marka, birim). Excel siniri: hata metni en cok 225, ipucu 255,
+   baslik 32 karakter - uzun metin yazilirsa Excel dosyayi onarmak ister.
    X: stilli kitap icin xlsx-js-style (verilmezse duz XLSX) - dosyayi o yazar, zip yine XLSX.CFB ile islenir.
    xlsxDondurBayt dosyayi indirmeden bayt olarak dondurur (siparis ZIP arsivi icin). */
 function xlsxDondurBayt(wb,dondur,X){
@@ -20485,14 +20494,46 @@ function xlsxDondurBayt(wb,dondur,X){
     const enc=new TextEncoder(), dec=new TextDecoder();
     wb.SheetNames.forEach((ad,i)=>{
       const d=dondur&&dondur[ad]; if(!d) return;
-      const satir=d.satir|0, sutun=d.sutun|0; if(!satir&&!sutun) return;
+      const satir=d.satir|0, sutun=d.sutun|0;
+      const dg=Array.isArray(d.dogrula)?d.dogrula.filter(v=>v&&v.sutun&&v.kaynak):[];
+      if(!satir&&!sutun&&!dg.length) return;
       const yol='/xl/worksheets/sheet'+(i+1)+'.xml';
       const dosya=XLSX.CFB.find(cfb,yol); if(!dosya) return;
       const xml=dec.decode(new Uint8Array(dosya.content));
-      const pane='<pane'+(sutun?' xSplit="'+sutun+'"':'')+(satir?' ySplit="'+satir+'"':'')
-        +' topLeftCell="'+XLSX.utils.encode_cell({r:satir,c:sutun})+'"'
-        +' activePane="'+(satir&&sutun?'bottomRight':satir?'bottomLeft':'topRight')+'" state="frozen"/>';
-      const yeni=xml.replace(/<sheetView([^>]*)\/>/,'<sheetView$1>'+pane+'</sheetView>');
+      let yeni=xml;
+      if(satir||sutun){
+        const pane='<pane'+(sutun?' xSplit="'+sutun+'"':'')+(satir?' ySplit="'+satir+'"':'')
+          +' topLeftCell="'+XLSX.utils.encode_cell({r:satir,c:sutun})+'"'
+          +' activePane="'+(satir&&sutun?'bottomRight':satir?'bottomLeft':'topRight')+'" state="frozen"/>';
+        yeni=yeni.replace(/<sheetView([^>]*)\/>/,'<sheetView$1>'+pane+'</sheetView>');
+      }
+      if(dg.length && !/<dataValidations[\s>]/.test(yeni)){
+        const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        const kes=(t,n)=>{ t=String(t==null?'':t); return t.length>n?t.slice(0,n-1)+'…':t; };
+        const dv='<dataValidations count="'+dg.length+'">'+dg.map(v=>
+          '<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorStyle="'
+          +(v.stil==='stop'?'stop':v.stil==='warning'?'warning':'information')+'"'
+          +(v.baslik?' errorTitle="'+esc(kes(v.baslik,32))+'" promptTitle="'+esc(kes(v.baslik,32))+'"':'')
+          +(v.hata?' error="'+esc(kes(v.hata,225))+'"':'')
+          +(v.ipucu?' prompt="'+esc(kes(v.ipucu,255))+'"':'')
+          +' sqref="'+v.sutun+'2:'+v.sutun+'1048576"><formula1>'+esc(v.kaynak)+'</formula1></dataValidation>').join('')
+          +'</dataValidations>';
+        /* OOXML sirasi: dataValidations, sheetData'dan sonra gelen su ogelerin ARDINDA, geri kalan
+           her seyin (hyperlinks, pageMargins, ignoredErrors...) ONUNDE durur. SheetJS ignoredErrors'u
+           sheetData'nin hemen arkasina yazdigi icin "pageMargins'ten once" demek yetmez. */
+        let pos=yeni.indexOf('</sheetData>'); if(pos<0) pos=yeni.indexOf('<sheetData/>');
+        if(pos>=0){
+          pos=yeni.indexOf('>',pos)+1;
+          const once=/^<(sheetCalcPr|sheetProtection|protectedRanges|scenarios|autoFilter|sortState|dataConsolidate|customSheetViews|mergeCells|phoneticPr|conditionalFormatting)\b/;
+          for(let g=0;g<40;g++){
+            const m=once.exec(yeni.slice(pos)); if(!m) break;
+            const kapanis=yeni.indexOf('>',pos); if(kapanis<0) break;
+            if(yeni[kapanis-1]==='/') pos=kapanis+1;
+            else { const e=yeni.indexOf('</'+m[1]+'>',pos); if(e<0) break; pos=e+m[1].length+3; }
+          }
+          yeni=yeni.slice(0,pos)+dv+yeni.slice(pos);
+        }
+      }
       if(yeni!==xml) XLSX.CFB.utils.cfb_add(cfb,yol,enc.encode(yeni));
     });
     return XLSX.CFB.write(cfb,{fileType:'zip',type:'array'});
@@ -20506,6 +20547,15 @@ function xlsxDondurIndir(wb,dosyaAdi,dondur,X){
 const XLS_DONDUR_KUNYE={satir:1,sutun:1};
 // "Urun Kodu | Malzeme Ismi | ..." sayfalari: baslik + ilk iki sutun sabit
 const XLS_DONDUR_KODAD={satir:1,sutun:2};
+/* ACILIR LISTE KAYNAGI: sablonun liste sayfasindaki bir sutun (2. satirdan n satir).
+   basliklar: doldurulacak sayfanin baslik dizisi; alan: hangi basligin sutunu.
+   Liste bos ise kayit uretilmez (bos aralik Excel'de anlamsiz uyari verirdi). */
+function xlsAcilir(basliklar,alan,sayfa,kaynakSutun,n,stil,baslik,hata,ipucu){
+  const ix=basliklar.indexOf(alan); if(ix<0||!(n>0)) return null;
+  return {sutun:XLSX.utils.encode_col(ix),kaynak:"'"+sayfa+"'!$"+kaynakSutun+"$2:$"+kaynakSutun+"$"+(n+1),stil,baslik,hata,ipucu};
+}
+// liste sayfalarinin BIRIM sutunu: sozlukteki TR yazimlar (okuyucu birimKey ile tanir)
+function xlsBirimListesi(){ return birimSozluk().map(t=>t.TR||t.k).filter(Boolean); }
 function topmSablonIndir(){
   const wb=XLSX.utils.book_new();
   /* 1) DOLDURULACAK sayfa: yalnizca baslik satiri. Ornek satirlar bilerek AYRI
@@ -20528,10 +20578,21 @@ function topmSablonIndir(){
      listede olmayan marka kabul edilir, kutuda "yabanci" isaretiyle gorunur. */
   const bolumler=topmKategoriler().slice().sort((a,b)=>String(a).localeCompare(String(b),'tr'));
   const markalar=markaListesi().map(x=>x.ad).sort((a,b)=>String(a).localeCompare(String(b),'tr'));
-  const gecerli=[['BÖLÜM (Kategori sütunu - birebir yazın)','MARKA (bilgi amaçlı - liste dışı da yazılabilir)']];
-  for(let i=0;i<Math.max(bolumler.length,markalar.length);i++) gecerli.push([bolumler[i]||'',markalar[i]||'']);
-  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:44},{wch:46}];
+  const birimler=xlsBirimListesi();
+  /* Bu sayfa yalnizca bilgi degil: "Yeni Urunler" sayfasindaki Kategori / Marka / Birim
+     hucrelerinin ACILIR LISTESI buradan beslenir (bkz. dogrula, xlsxDondurBayt). */
+  const gecerli=[['BÖLÜM (Kategori sütununun açılır listesi - listede olmayan kabul edilmez)','MARKA (Marka sütununun açılır listesi - liste dışı da yazılabilir)','BİRİM (Birim sütununun açılır listesi)']];
+  for(let i=0;i<Math.max(bolumler.length,markalar.length,birimler.length);i++) gecerli.push([bolumler[i]||'',markalar[i]||'',birimler[i]||'']);
+  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:60},{wch:56},{wch:30}];
   XLSX.utils.book_append_sheet(wb,wsG,'Bölümler');
+  const dogrula=[
+    xlsAcilir(TOPM_XLS_BASLIK,'Kategori','Bölümler','A',bolumler.length,'stop','Bölüm',
+      'Bu bölüm tanımlı değil. "Bölümler" sayfasındaki değerlerden birini seçin; yeni bölüm önce Bölüm & Şartname ekranından tanımlanır.','Listeden seçin (boş bırakılabilir)'),
+    xlsAcilir(TOPM_XLS_BASLIK,'Marka','Bölümler','B',markalar.length,'information','Marka',
+      'Listede olmayan marka - Tamam ile kalır, kutuda "yabancı" işaretiyle görünür. Birden fazla marka virgülle ayrılır.','Listeden seçin ya da yazın'),
+    xlsAcilir(TOPM_XLS_BASLIK,'Birim','Bölümler','C',birimler.length,'information','Birim',
+      'Listede olmayan birim - Tamam ile kalır; tanınmayan yazım kütüphanede olduğu gibi durur.','Listeden seçin')
+  ].filter(Boolean);
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
     ['TOPLU ÜRÜN EKLEME ŞABLONU - NASIL KULLANILIR'],
     [''],
@@ -20544,7 +20605,8 @@ function topmSablonIndir(){
     ['1) Sadece "Yeni Ürünler" sayfasını doldurun. Her satır bir yeni ürün olur.'],
     ['   Başlık satırını silmeyin, sütun adlarını değiştirmeyin. Sütun sırasını'],
     ['   değiştirebilir, kullanmadığınız sütunları boş bırakabilirsiniz.'],
-    ['   "ÖRNEK", "Bölümler" ve bu sayfa okunmaz - silmenize gerek yok.'],
+    ['   "ÖRNEK", "Bölümler" ve bu sayfa okunmaz. "Bölümler" sayfasını SİLMEYİN:'],
+    ['   Kategori / Marka / Birim hücrelerindeki açılır listeler oradan beslenir.'],
     [''],
     ['2) ZORUNLU tek alan: Malzeme İsmi. Diğerleri opsiyoneldir.'],
     ['   Resmi Adlar: adın dil parçaları, "RU: Анкер-шпилька HRD-C 10x80 | EN: Frame anchor HRD-C 10x80".'],
@@ -20570,9 +20632,11 @@ function topmSablonIndir(){
     ['4) Ağırlık (kg): sayı olmalı (örn. 0,45). Boş bırakılabilir. Sayı olmayan'],
     ['   değer yazılırsa satır kutuda "Ağırlık sayısal olmalı" hatası verir.'],
     [''],
-    ['5) Kategori: "Bölümler" sayfasındaki değerlerden biri olmalı (birebir).'],
-    ['   Listede olmayan bir bölüm yazarsanız satır hata verir - önce Bölüm &'],
-    ['   Şartname ekranından bölümü tanımlayın. Boş bırakılabilir.'],
+    ['5) Kategori: hücrede AÇILIR LİSTE vardır ("Bölümler" sayfasından); listede'],
+    ['   olmayan değeri Excel kabul etmez, yükleyici de hata verir - önce Bölüm &'],
+    ['   Şartname ekranından bölümü tanımlayın. Boş bırakılabilir. Marka ve Birim'],
+    ['   hücrelerinde de açılır liste vardır ama liste dışı değer yazılabilir'],
+    ['   (uyarıda Tamam\'a basın).'],
     [''],
     ['6) Resim Linki / Resim Linki 2: doğrudan resim dosyasına işaret eden http'],
     ['   adresi. Bilgisayardaki fotoğraf dosyaları Excel ile yüklenemez - onları'],
@@ -20600,7 +20664,7 @@ function topmSablonIndir(){
     ['    Ağırlık\'a tire girmez). Bir satır 200\'den fazla ise yüklemeden önce'],
     ['    onay istenir - her satır ekranda ayrı kutu açar.']
   ]),'OKUBENİ');
-  xlsxDondurIndir(wb,'Toplu Ürün Ekleme Şablonu.xlsx',{'Yeni Urunler':XLS_DONDUR_KUNYE,'ORNEK':XLS_DONDUR_KUNYE});
+  xlsxDondurIndir(wb,'Toplu Ürün Ekleme Şablonu.xlsx',{'Yeni Urunler':{...XLS_DONDUR_KUNYE,dogrula},'ORNEK':XLS_DONDUR_KUNYE});
   toast('Şablon indirildi');
 }
 /* Urun sayfasini bul: once sablonun/kutuphane ciktisinin adlari, sonra "Malzeme
@@ -21484,10 +21548,26 @@ function topgSablonIndir(){
   const gruplar=libGroups();
   const markalar=markaListesi().map(x=>x.ad).sort((a,b)=>String(a).localeCompare(String(b),'tr'));
   const cinsler=libCinsler();
-  const gecerli=[['GRUP (mevcut gruplar - yenisini de yazabilirsiniz)','MARKA (ortak marka listesi - liste dışı da yazılabilir)','MALZEME CİNSİ (yapıldığı madde)']];
-  for(let i=0;i<Math.max(gruplar.length,markalar.length,cinsler.length);i++) gecerli.push([gruplar[i]||'',markalar[i]||'',cinsler[i]||'']);
-  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:40},{wch:40},{wch:24}];
+  const birimler=xlsBirimListesi();
+  const ozellikler=[...new Set([...GECICI_OZELLIK_ALAN.map(a=>a.ad),...DB.gecici.lib.flatMap(x=>(Array.isArray(x.tek)?x.tek:[]).map(r=>String((r&&r.k)||'').trim()))])].filter(Boolean);
+  /* Bu sayfa yalnizca bilgi degil: "Yeni Malzemeler" sayfasindaki Kategori / Marka / Birim
+     ve "Ozellikler" sayfasindaki Ozellik hucrelerinin ACILIR LISTESI buradan beslenir. */
+  const gecerli=[['KATEGORİ (Kategori sütununun açılır listesi - yenisi de yazılabilir)','MARKA (Marka sütununun açılır listesi - liste dışı da yazılabilir)','MALZEME CİNSİ (Ozellikler sayfasında Değer olarak yazılır)','BİRİM (Birim sütununun açılır listesi)','ÖZELLİK (Ozellikler sayfasının açılır listesi)']];
+  for(let i=0;i<Math.max(gruplar.length,markalar.length,cinsler.length,birimler.length,ozellikler.length);i++) gecerli.push([gruplar[i]||'',markalar[i]||'',cinsler[i]||'',birimler[i]||'',ozellikler[i]||'']);
+  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:58},{wch:56},{wch:44},{wch:30},{wch:40}];
   XLSX.utils.book_append_sheet(wb,wsG,'Gruplar');
+  const dogrula=[
+    xlsAcilir(TOPG_XLS_BASLIK,'Kategori','Gruplar','A',gruplar.length,'information','Kategori',
+      'Listede olmayan kategori - Tamam ile kalır ve yeni kategori olarak açılır. Aynı kategorinin iki yazımla bölünmemesi için listeye bakın.','Listeden seçin ya da yeni kategori yazın'),
+    xlsAcilir(TOPG_XLS_BASLIK,'Marka','Gruplar','B',markalar.length,'information','Marka',
+      'Listede olmayan marka - Tamam ile kalır. Birden fazla marka virgülle ayrılır.','Listeden seçin ya da yazın'),
+    xlsAcilir(TOPG_XLS_BASLIK,'Birim','Gruplar','D',birimler.length,'information','Birim',
+      'Listede olmayan birim - Tamam ile kalır; boş bırakılırsa ADET yazılır.','Listeden seçin')
+  ].filter(Boolean);
+  const dogrulaOz=[
+    xlsAcilir(TOPG_OZ_BASLIK,'Özellik','Gruplar','E',ozellikler.length,'information','Özellik',
+      'Listede olmayan özellik adı - Tamam ile kalır ve yeni özellik olarak eklenir.','Listeden seçin ya da yeni özellik adı yazın')
+  ].filter(Boolean);
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
     ['MOBİLİZASYON - TOPLU MALZEME EKLEME ŞABLONU'],
     [''],
@@ -21505,7 +21585,9 @@ function topgSablonIndir(){
     ['1) Sadece "Yeni Malzemeler" sayfasını doldurun. Her satır bir yeni malzeme'],
     ['   olur. Başlık satırını silmeyin, sütun adlarını değiştirmeyin. Sütun'],
     ['   sırasını değiştirebilir, kullanmadığınız sütunları boş bırakabilirsiniz.'],
-    ['   "ÖRNEK", "Gruplar" ve bu sayfa okunmaz - silmenize gerek yok.'],
+    ['   "ÖRNEK", "Gruplar" ve bu sayfa okunmaz. "Gruplar" sayfasını SİLMEYİN:'],
+    ['   Kategori / Marka / Birim / Özellik hücrelerindeki açılır listeler oradan'],
+    ['   beslenir.'],
     [''],
     ['2) ZORUNLU tek alan: Malzeme İsmi. Diğerleri opsiyoneldir.'],
     [''],
@@ -21547,9 +21629,11 @@ function topgSablonIndir(){
     [''],
     ['5) Birim boş bırakılırsa ADET yazılır.'],
     [''],
-    ['6) Kategori serbesttir: "Gruplar" sayfasındaki mevcut değerlerden birini'],
-    ['   yazabilir ya da yeni bir kategori adı verebilirsiniz. Aynı kategorinin'],
-    ['   iki farklı yazımla bölünmemesi için önce o listeye bakın.'],
+    ['6) Kategori serbesttir: hücredeki AÇILIR LİSTE ("Gruplar" sayfasından)'],
+    ['   mevcut kategorileri sunar, yeni bir kategori adı da yazabilirsiniz'],
+    ['   (uyarıda Tamam\'a basın). Aynı kategorinin iki farklı yazımla bölünmemesi'],
+    ['   için önce listeye bakın. Marka, Birim ve Özellik hücrelerinde de aynı'],
+    ['   biçimde açılır liste vardır.'],
     ['   ("Grup" başlıklı eski dosyalar da okunur - aynı sütundur.)'],
     [''],
     ['7) Fotoğraf Excel ile aktarılamaz - yükleme sonrası kutunun içinden dosya'],
@@ -21599,7 +21683,7 @@ function topgSablonIndir(){
     ['    değeri yazılır: Beden=XL   ya da   Cap=10 mm; Boy=160 mm'],
     ['    Kütüphanede aynı adlı aile varsa yeni malzeme ona eklenir.']
   ]),'OKUBENİ');
-  xlsxDondurIndir(wb,'Mobilizasyon Toplu Malzeme Şablonu.xlsx',{'Yeni Malzemeler':XLS_DONDUR_KUNYE,'ORNEK':XLS_DONDUR_KUNYE,'Ozellikler':XLS_DONDUR_KODAD});
+  xlsxDondurIndir(wb,'Mobilizasyon Toplu Malzeme Şablonu.xlsx',{'Yeni Malzemeler':{...XLS_DONDUR_KUNYE,dogrula},'ORNEK':XLS_DONDUR_KUNYE,'Ozellikler':{...XLS_DONDUR_KODAD,dogrula:dogrulaOz}});
   toast('Şablon indirildi');
 }
 /* Malzeme sayfasini bul: once sablonun/rapor ciktisinin adlari, sonra "Ad" ya da
@@ -40245,10 +40329,21 @@ function topaSablonIndir(){
      bolunmemesi icin referans. */
   const gruplar=aletLibGroups();
   const markalar=markaListesi().map(x=>x.ad).sort((a,b)=>String(a).localeCompare(String(b),'tr'));
-  const gecerli=[['GRUP (mevcut gruplar - yenisini de yazabilirsiniz)','MARKA (ortak marka listesi - liste dışı da yazılabilir)']];
-  for(let i=0;i<Math.max(gruplar.length,markalar.length);i++) gecerli.push([gruplar[i]||'',markalar[i]||'']);
-  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:40},{wch:40}];
+  const birimler=xlsBirimListesi();
+  /* Bu sayfa yalnizca bilgi degil: "Yeni Aletler" sayfasindaki Grup / Marka / Birim
+     hucrelerinin ACILIR LISTESI buradan beslenir (bkz. dogrula, xlsxDondurBayt). */
+  const gecerli=[['GRUP (Grup sütununun açılır listesi - yenisi de yazılabilir)','MARKA (Marka/Model sütununun açılır listesi - liste dışı da yazılabilir)','BİRİM (Birim sütununun açılır listesi)']];
+  for(let i=0;i<Math.max(gruplar.length,markalar.length,birimler.length);i++) gecerli.push([gruplar[i]||'',markalar[i]||'',birimler[i]||'']);
+  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:52},{wch:56},{wch:30}];
   XLSX.utils.book_append_sheet(wb,wsG,'Gruplar');
+  const dogrula=[
+    xlsAcilir(TOPA_XLS_BASLIK,'Grup','Gruplar','A',gruplar.length,'information','Grup',
+      'Listede olmayan grup - Tamam ile kalır ve yeni grup olarak açılır. Aynı grubun iki yazımla bölünmemesi için listeye bakın.','Listeden seçin ya da yeni grup yazın'),
+    xlsAcilir(TOPA_XLS_BASLIK,'Marka/Model','Gruplar','B',markalar.length,'information','Marka',
+      'Listede olmayan marka - Tamam ile kalır.','Listeden seçin ya da yazın'),
+    xlsAcilir(TOPA_XLS_BASLIK,'Birim','Gruplar','C',birimler.length,'information','Birim',
+      'Listede olmayan birim - Tamam ile kalır.','Listeden seçin')
+  ].filter(Boolean);
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
     ['MEKANİK (ALET) - TOPLU ALET EKLEME ŞABLONU'],
     [''],
@@ -40261,7 +40356,8 @@ function topaSablonIndir(){
     ['1) Sadece "Yeni Aletler" sayfasını doldurun. Her satır bir yeni alet künyesi'],
     ['   olur. Başlık satırını silmeyin, sütun adlarını değiştirmeyin. Sütun sırasını'],
     ['   değiştirebilir, kullanmadığınız sütunları boş bırakabilirsiniz. "ÖRNEK" ve'],
-    ['   "Gruplar" sayfaları okunmaz - silmenize gerek yok.'],
+    ['   "Gruplar" sayfaları okunmaz. "Gruplar" sayfasını SİLMEYİN: Grup / Marka /'],
+    ['   Birim hücrelerindeki açılır listeler oradan beslenir.'],
     [''],
     ['2) ZORUNLU tek alan: Malzeme Adı ve Özelliği. Diğerleri opsiyoneldir.'],
     [''],
@@ -40271,9 +40367,10 @@ function topaSablonIndir(){
     [''],
     ['4) Ağırlık (kg): sayı olmalı (örn. 2,1). Boş bırakılabilir.'],
     [''],
-    ['5) Grup serbesttir: "Gruplar" sayfasındaki mevcut değerlerden birini'],
-    ['   yazabilir ya da yeni bir grup adı verebilirsiniz - aynı grubun iki farklı'],
-    ['   yazımla bölünmemesi için önce o listeye bakın.'],
+    ['5) Grup serbesttir: hücredeki AÇILIR LİSTE ("Gruplar" sayfasından) mevcut'],
+    ['   grupları sunar, yeni bir grup adı da yazabilirsiniz (uyarıda Tamam\'a'],
+    ['   basın). Aynı grubun iki farklı yazımla bölünmemesi için önce listeye'],
+    ['   bakın. Marka/Model ve Birim hücrelerinde de açılır liste vardır.'],
     [''],
     ['6) Resim Linki / Resim Linki 2: doğrudan resim dosyasına işaret eden http'],
     ['   adresi. Bilgisayardaki fotoğraf dosyaları Excel ile yüklenemez - onları'],
@@ -40297,7 +40394,7 @@ function topaSablonIndir(){
     ['10) Madde: aletin yapıldığı malzeme (Metal, Plastik, Alüminyum ...),'],
     ['    serbest metindir. Ölçü ve Boyut da serbest metindir (örn. 320x210x90 mm).']
   ]),'OKUBENİ');
-  XLSX.writeFile(wb,'Toplu Alet Ekleme Şablonu.xlsx');
+  xlsxDondurIndir(wb,'Toplu Alet Ekleme Şablonu.xlsx',{'Yeni Aletler':{satir:1,dogrula}});
   toast('Şablon indirildi');
 }
 /* Alet sayfasini bul: once sablonun/rapor ciktisinin adlari, sonra "Malzeme Adi"
