@@ -19753,6 +19753,11 @@ function openMaterialModal(id,keepReturn){
     <div class="frow"><label>Proje${bilgiHtml('Bilgi amaçlı - ürünün hangi proje / şantiye için girildiği.')}</label><input id="mt_proje" value="${m?esc(m.proje||''):''}" placeholder="örn. X Şantiyesi"></div>
     <div class="frow"><label>Not</label><textarea id="mt_note" placeholder="Teknik özellik, tedarikçi...">${m?esc(m.note||''):''}</textarea></div>
     <div class="frow"><label>Diğer Not</label><textarea id="mt_note2" placeholder="Ek açıklama...">${m?esc(m.note2||''):''}</textarea></div>
+    <!-- TEKNIK BILGI: detay sayfasindaki ozellik tablosunun (matTek) metin hali, her satir
+         "Ozellik: Deger". Mobilizasyon formundaki (l_tek) ile ayni bicim. Metin degismediyse
+         kayda dokunulmaz (saveMaterial) - tabloda duran satirlar yeniden ayristirilmaz. -->
+    <div class="frow"><label>Teknik Bilgi <span class="t-meta">(her satır "Özellik: Değer" - detay sayfasındaki tablo)</span></label>
+      <textarea id="mt_tek" rows="3" placeholder="Koruma Sınıfı: IP44&#10;Gerilim: 380V">${m?esc(matTekYazi(m)):''}</textarea></div>
     <div class="frow two">
       <div><label>Fotoğraf${bilgiHtml('Dosya seçin, sürükleyip bırakın ya da alttaki kutuya internetten resim linki yapıştırın.')}</label>
         <div class="drop ${m&&m.img?'has':''}" id="mtImgDrop" onclick="document.getElementById('mtImgInput').click()">${m&&m.img?`<img class="img-prev" src="${m.img}">`:phIco()+'<div style="margin-top:6px">Fotoğraf ekleyin</div>'}</div>
@@ -19911,6 +19916,10 @@ async function saveMaterial(id){ if(!guard('editMaterial'))return;
   if(weightRaw!==''&&isNaN(Number(weightRaw))){toast("Ağırlık sayısal olmalı","err");return;}
   const weight=weightRaw!==''?Number(weightRaw):null;
   const proje=document.getElementById('mt_proje').value.trim();
+  // TEKNIK BILGI: yalnizca metin DEGISTIYSE yeniden ayristirilir - dokunulmayan tablo
+  // satirlari "k: v" metninden geri kurulup bozulmasin (bkz. matTekYazi / _libTekOku)
+  const _tekEl=document.getElementById('mt_tek');
+  const tekYeni=(_tekEl&&_tekEl.value!==matTekYazi(id?getMaterial(id):null))?_libTekOku(_tekEl.value):null;
   const tagInputLeftover=document.getElementById('mt_tagInput').value.trim();
   if(tagInputLeftover && !modalTags.some(t=>t.toLowerCase()===tagInputLeftover.toLowerCase())) modalTags.push(tagInputLeftover);
   const tags=modalTags.slice();
@@ -19967,7 +19976,7 @@ async function saveMaterial(id){ if(!guard('editMaterial'))return;
     alt:id?(1+_affected.length)+' kayıt sunucuya yazılıyor - sayfayı kapatmayın':(code||name)+' sunucuya yazılıyor - sayfayı kapatmayın'});
   try{
   if(id){ const m=getMaterial(id);
-    Object.assign(m,{name,resmi,piyasa,code,barkod,brand,unit,cat,birim,note,note2,standart,weight,tags,altCodes,varyant,proje,img:modalImg,img2:modalImg2,updatedAt:Date.now()});
+    Object.assign(m,{name,resmi,piyasa,code,barkod,brand,unit,cat,birim,note,note2,standart,weight,tags,altCodes,varyant,proje,img:modalImg,img2:modalImg2,updatedAt:Date.now()},tekYeni?{tek:tekYeni}:{});
     const affectedSpecs=_affected;
     // sp.cat BILEREK guncellenmez: bolum kalemin ozelligidir (bkz. saveSpec), malzemenin kategorisi
     // sadece kutuphane varsayilanidir. Eskiden buradaki sp.cat=cat, varsayilan kategorisi bos bir
@@ -19984,7 +19993,7 @@ async function saveMaterial(id){ if(!guard('editMaterial'))return;
     _wpBitis='Malzeme güncellendi';
   } else {
     const now=Date.now();
-    savedMt={id:uid(),name,resmi,piyasa,code,barkod,brand,unit,cat,birim,note,note2,standart,weight,tags,altCodes,varyant,proje,img:modalImg,img2:modalImg2,createdAt:now,updatedAt:now};
+    savedMt={id:uid(),name,resmi,piyasa,code,barkod,brand,unit,cat,birim,note,note2,standart,weight,tags,altCodes,varyant,proje,tek:tekYeni||[],img:modalImg,img2:modalImg2,createdAt:now,updatedAt:now};
     wperdeDurum({metin:name});
     await sbInsertProjeMaterial(savedMt);
     DB.proje.materials.push(savedMt);
@@ -20036,7 +20045,7 @@ async function delMaterial(id){ if(!guard('delete'))return;
    state'e dokunur, kutu yeniden cizilmez - yoksa her tusta imlec kaybolurdu. */
 let _TOPM=null;
 function _topmBosSatir(){ return {name:'',resmi:[],piyasa:[],code:'',barkod:'',brand:[],varyant:{alanlar:[],satirlar:[]},
-  standart:'',weight:'',unit:'',cat:'',tags:[],proje:'',note:'',note2:'',img:null,img2:null,err:''}; }
+  standart:'',weight:'',unit:'',cat:'',tags:[],proje:'',note:'',note2:'',tek:[],img:null,img2:null,err:''}; }
 function topmSatirDolu(r){
   if(!r) return false;
   return !!(String(r.name||'').trim()||(r.piyasa||[]).some(p=>String((p&&p.ad)||'').trim())||String(r.code||'').trim()||String(r.barkod||'').trim()||(r.brand||[]).length
@@ -20099,6 +20108,8 @@ function topmIn(i,k,val){
     if(c){ c.classList.remove('hata'); const e=c.querySelector('.topm-err'); if(e)e.remove(); } }
   topmCount();
 }
+// Teknik Bilgi kutusu: metin her tusta ayristirilir (mobilizasyondaki topgTekIn ile ayni)
+function topmTekIn(i,v){ const r=_topmR(i); if(r){ r.tek=_libTekOku(v); topmCount(); } }
 function topmCardDraw(i){ const el=document.getElementById('topmc_'+i); if(el) el.outerHTML=topmCardHtml(i); }
 function topmDraw(){ const f=_TOPM, k=document.getElementById('topmCards'); if(!f||!k)return;
   k.innerHTML=(f.mod==='duzen'?f.drows:f.rows).map((r,ix)=>topmCardHtml(ix)).join(''); topmCount(); }
@@ -20450,6 +20461,9 @@ const kunyeGirilebilir=gecici=>kunyeSutun(gecici).filter(c=>!c.sistem);
 const kunyeGenis =gecici=>kunyeSutun(gecici).map(c=>({wch:c.w}));
 const TOPM_XLS_BASLIK=kunyeGirilebilir(false).map(c=>c.b);
 const TOPM_XLS_GENIS=kunyeGirilebilir(false).map(c=>({wch:c.w}));
+// "Teknik Bilgi" sayfasi: kutuphane Excel raporunun sekmesi ve mobilizasyon "Ozellikler" sayfasiyla ayni basliklar
+const TOPM_TEK_BASLIK=['Ürün Kodu','Malzeme İsmi','Özellik','Değer'];
+const TOPM_TEK_GENIS=[{wch:18},{wch:42},{wch:26},{wch:46}];
 /* ===== EXCEL DONDURMA (freeze panes) ==============================
    Baslik satiri ve Malzeme Ismi sutunu kaydirmada SABIT kalsin diye: toplu urun
    sablonu, kutuphane ciktisi ve ambar raporu hep bu yoldan iner. SheetJS'in acik
@@ -20565,6 +20579,20 @@ function topmSablonIndir(){
     ['Kablo Kanalı 40x40','','KK4040','','',0.28,'PVC','','Kanal','','','metre','Tava','','','TR: 40luk kablo kanalı']]);
   wsOrn['!cols']=TOPM_XLS_GENIS.slice();
   XLSX.utils.book_append_sheet(wb,wsOrn,'ORNEK');
+  /* 2a) TEKNIK BILGI: detay sayfasindaki ozellik tablosu (m.tek) - urun basina N satir
+     oldugu icin kunye sayfasina sutun olarak sigmaz, ayri sayfada "Urun Kodu | Malzeme
+     Ismi | Ozellik | Deger" olarak yazilir ve koda (kodsuzda ada) gore kutuya baglanir
+     (bkz. _topmTekSayfaUygula). Kutuphane Excel raporunun "Teknik Bilgi" sekmesi ve
+     mobilizasyon sablonunun "Ozellikler" sayfasi ile ayni bicim. Ornek satirlar ORNEK
+     sayfasinin urunlerine isaret eder: kutusu acilmayan urunun satiri atlanir. */
+  const wsTek=XLSX.utils.aoa_to_sheet([TOPM_TEK_BASLIK.slice(),
+    ['121491','Galvaniz Kablo Tavası 200mm','Malzeme','Sıcak daldırma galvaniz'],
+    ['121491','Galvaniz Kablo Tavası 200mm','Sac kalınlığı','1,5 mm'],
+    ['ARM-3665','LED Armatür 36W IP65','Koruma Sınıfı','IP65'],
+    ['ARM-3665','LED Armatür 36W IP65','Işık Akısı','3600 lm'],
+    ['','Kablo Kanalı 40x40','Malzeme','PVC']]);
+  wsTek['!cols']=TOPM_TEK_GENIS.slice();
+  XLSX.utils.book_append_sheet(wb,wsTek,'Teknik Bilgi');
   /* 3) BOLUMLER: Kategori sutununa yazilabilecek gecerli degerler. Tanimsiz bir
      bolum kutuda hata verdigi icin (bkz. _topmSatirCoz) liste sablonun icinde
      olmali - kullanici tahmin etmek zorunda kalmasin. Markalar bilgi amacli:
@@ -20575,10 +20603,16 @@ function topmSablonIndir(){
   /* Bu sayfa yalnizca bilgi degil: "Yeni Urunler" sayfasindaki Kategori / Marka / Birim
      hucrelerinin ACILIR LISTESI buradan beslenir (bkz. dogrula, xlsxDondurBayt). */
   const etiketler=xlsEtiketListesi();
-  const gecerli=[['BÖLÜM (Kategori sütununun açılır listesi - listede olmayan kabul edilmez)','MARKA (Marka sütununun açılır listesi - liste dışı da yazılabilir)','BİRİM (Birim sütununun açılır listesi)','ETİKET (Etiket sütununun açılır listesi - birden çok etiket virgülle yazılır)']];
-  for(let i=0;i<Math.max(bolumler.length,markalar.length,birimler.length,etiketler.length);i++) gecerli.push([bolumler[i]||'',markalar[i]||'',birimler[i]||'',etiketler[i]||'']);
-  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:60},{wch:56},{wch:30},{wch:50}];
+  // ozellik adlari: kutuphanede Teknik Bilgi tablolarinda kullanilanlar (ayni ozellik iki yazimla bolunmesin)
+  const ozellikler=[...new Set((DB.proje.materials||[]).filter(m=>!m.is_deleted).flatMap(m=>matTek(m).map(t=>t.k.trim())))].filter(Boolean).sort((a,b)=>a.localeCompare(b,'tr'));
+  const gecerli=[['BÖLÜM (Kategori sütununun açılır listesi - listede olmayan kabul edilmez)','MARKA (Marka sütununun açılır listesi - liste dışı da yazılabilir)','BİRİM (Birim sütununun açılır listesi)','ETİKET (Etiket sütununun açılır listesi - birden çok etiket virgülle yazılır)','ÖZELLİK (Teknik Bilgi sayfasının açılır listesi - yenisi de yazılabilir)']];
+  for(let i=0;i<Math.max(bolumler.length,markalar.length,birimler.length,etiketler.length,ozellikler.length);i++) gecerli.push([bolumler[i]||'',markalar[i]||'',birimler[i]||'',etiketler[i]||'',ozellikler[i]||'']);
+  const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:60},{wch:56},{wch:30},{wch:50},{wch:44}];
   XLSX.utils.book_append_sheet(wb,wsG,'Bölümler');
+  const dogrulaTek=[
+    xlsAcilir(TOPM_TEK_BASLIK,'Özellik','Bölümler','E',ozellikler.length,'information','Özellik',
+      'Listede olmayan özellik adı - Tamam ile kalır ve yeni özellik olarak eklenir.','Listeden seçin ya da yeni özellik adı yazın')
+  ].filter(Boolean);
   const dogrula=[
     xlsAcilir(TOPM_XLS_BASLIK,'Kategori','Bölümler','A',bolumler.length,'stop','Bölüm',
       'Bu bölüm tanımlı değil. "Bölümler" sayfasındaki değerlerden birini seçin; yeni bölüm önce Bölüm & Şartname ekranından tanımlanır.','Listeden seçin (boş bırakılabilir)'),
@@ -20602,8 +20636,12 @@ function topmSablonIndir(){
     ['   Başlık satırını silmeyin, sütun adlarını değiştirmeyin. Sütun sırasını'],
     ['   değiştirebilir, kullanmadığınız sütunları boş bırakabilirsiniz.'],
     ['   "ÖRNEK", "Bölümler" ve bu sayfa okunmaz. "Bölümler" sayfasını SİLMEYİN:'],
-    ['   Kategori / Marka / Birim / Etiket hücrelerindeki açılır listeler oradan'],
-    ['   beslenir.'],
+    ['   Kategori / Marka / Birim / Etiket / Özellik hücrelerindeki açılır listeler'],
+    ['   oradan beslenir.'],
+    ['   "Teknik Bilgi" sayfası okunur: ürünün detay sayfasındaki özellik tablosu'],
+    ['   (Koruma Sınıfı: IP44, Sac kalınlığı: 1,5 mm...) burada satır satır yazılır;'],
+    ['   her satır Ürün Kodu (kodsuz üründe Malzeme İsmi) ile "Yeni Ürünler"'],
+    ['   sayfasındaki satıra bağlanır. Kutusu olmayan satır atlanır.'],
     [''],
     ['2) ZORUNLU tek alan: Malzeme İsmi. Diğerleri opsiyoneldir.'],
     ['   Resmi Adlar: adın dil parçaları, "RU: Анкер-шпилька HRD-C 10x80 | EN: Frame anchor HRD-C 10x80".'],
@@ -20656,15 +20694,15 @@ function topmSablonIndir(){
     ['   da aynı sütunları taşıdığı için bu ekrana doğrudan yüklenebilir - yalnızca'],
     ['   yeni satırları eklenir, mevcutlar hata olarak işaretlenir. Rapordaki'],
     ['   sistem sütunları (Ortak Bölümler, Kaç Şartnamede, Şartnameler,'],
-    ['   Oluşturulma, Son Güncelleme) ile "Kategori Özeti" ve "Teknik Bilgi"'],
-    ['   sayfaları okunmaz; teknik özellik satırları Excel\'den yüklenmez, ürün'],
-    ['   detay sayfasından girilir.'],
+    ['   Oluşturulma, Son Güncelleme) ile "Kategori Özeti" sayfası okunmaz;'],
+    ['   rapordaki "Teknik Bilgi" sayfası bu şablondakiyle aynı biçimde olduğu'],
+    ['   için okunur ve yeni açılan kutulara bağlanır.'],
     [''],
     ['10) Tek başına "-" yazılan hücre BOŞ sayılır (Marka\'ya "-" adlı marka,'],
     ['    Ağırlık\'a tire girmez). Bir satır 200\'den fazla ise yüklemeden önce'],
     ['    onay istenir - her satır ekranda ayrı kutu açar.']
   ]),'OKUBENİ');
-  xlsxDondurIndir(wb,'Toplu Ürün Ekleme Şablonu.xlsx',{'Yeni Urunler':{...XLS_DONDUR_KUNYE,dogrula},'ORNEK':XLS_DONDUR_KUNYE});
+  xlsxDondurIndir(wb,'Toplu Ürün Ekleme Şablonu.xlsx',{'Yeni Urunler':{...XLS_DONDUR_KUNYE,dogrula},'ORNEK':XLS_DONDUR_KUNYE,'Teknik Bilgi':{...XLS_DONDUR_KODAD,dogrula:dogrulaTek}});
   toast('Şablon indirildi');
 }
 /* Urun sayfasini bul: once sablonun/kutuphane ciktisinin adlari, sonra "Malzeme
@@ -20740,7 +20778,7 @@ function topmExcelDosya(e){
     /* Her satir tam bir form kutusu acar: cok satirli dosya tarayiciyi zorlar.
        Sinir koymak yerine ne olacagi soylenip karar kullaniciya birakilir. */
     if(veri.length>200 && !confirm(veri.length+' satır bulundu - hepsi ayrı ürün kutusu olarak açılacak ve sayfa yavaşlayabilir.\n\nDevam edilsin mi?')) return;
-    let eklenen=0, atlanan=0;
+    let eklenen=0, atlanan=0; const yeniler=[];
     veri.forEach(row=>{
       // "-" yer tutucu bos sayilir: yoksa Marka'ya "-" adli marka, Agirlik'a tire girerdi
       const al=ix=>ix>=0?_topgYerTutucu(_crTemiz(row[ix])):'';
@@ -20759,18 +20797,48 @@ function topmExcelDosya(e){
       r.img2=/^https?:\/\//i.test(im2)?im2:null;
       r.varyant={alanlar:[],satirlar:parseTagsCell(al(iAlt)).map(c=>({kod:c,d:[]}))};
       if(al(vaS.ad)) r.va={ad:al(vaS.ad),deg:al(vaS.deg)};
-      f.rows.push(r); eklenen++;
+      f.rows.push(r); yeniler.push(r); eklenen++;
     });
     if(!eklenen){ toast('Okunabilir ürün satırı bulunamadı','err'); return; }
+    const tekSay=_topmTekSayfaUygula(wb,yeniler);   // "Teknik Bilgi" sayfasi kutulara baglanir
     f.rows=f.rows.filter(topmSatirDolu);            // yuklemeden onceki bos kutular gereksiz
     if(!f.rows.length) f.rows.push(_topmBosSatir());
     const hata=topmOnDenetim();                     // hatayi kaydede basmadan gorsun
     topmDraw();
-    const ek=(atlanan?', '+atlanan+' satır atlandı':'');
+    const ek=(atlanan?', '+atlanan+' satır atlandı':'')+(tekSay?', '+tekSay+' üründe teknik bilgi':'');
     if(hata) toast(eklenen+' ürün kutusu oluşturuldu'+ek+' - '+hata+' kutuda uyarı var','err');
     else toast(eklenen+' ürün kutusu oluşturuldu'+ek);
   }catch(err){ console.error(err); toast('Excel okunamadı: '+((err&&err.message)||err),'err'); } };
   rd.readAsBinaryString(dosya);
+}
+/* TEKNIK BILGI sayfasi: sablonun "Teknik Bilgi" sayfasi, kutuphane Excel raporunun ayni adli
+   sekmesi ve mobilizasyon sablonunun "Ozellikler" sayfasi ile AYNI bicim (Urun Kodu |
+   Malzeme Ismi | Ozellik | Deger). Satirlar once koda, kodsuzda ada gore YENI ACILAN
+   kutuya baglanir; kutusu olmayan satir atlanir (ORNEK sayfasinin urunleri gibi).
+   Okuyucu _topgEkSayfalariUygula'nin proje karsiligidir - kutu alanlari farkli (code/name). */
+function _topmTekSayfaUygula(wb,kutular){
+  const rows=_topgEkSayfa(wb,['Teknik Bilgi','Teknik_Bilgi','TeknikBilgi','Ozellikler','Özellikler','Özellik']);
+  if(!rows||!kutular.length) return 0;
+  const h=_topgBaslikSatiri(rows), pick=_hdrMap(rows[h]||[]);
+  const iKod=pick('urun kodu','kod','stok kodu','code'), iAd=pick('malzeme ismi','malzeme adi','ad','name');
+  const iK=pick('ozellik','ozellik adi','alan','key'), iV=pick('deger','value','icerik');
+  if(iK<0||iV<0||(iKod<0&&iAd<0)) return 0;
+  const sade=v=>norm(String(v||'')).replace(/[^a-z0-9]/g,'');
+  const kodIx=new Map(), adIx=new Map();
+  kutular.forEach(r=>{
+    const k=sade(r.code); if(k&&!kodIx.has(k)) kodIx.set(k,r);
+    const a=sade(r.name); if(a&&!adIx.has(a)) adIx.set(a,r);
+  });
+  const toplanan=new Map();
+  for(let i=h+1;i<rows.length;i++){
+    const row=rows[i]||[]; const al=ix=>ix>=0?String(row[ix]==null?'':row[ix]).trim():'';
+    const k=al(iK), v=al(iV); if(!k&&!v) continue;
+    const r=kodIx.get(sade(al(iKod)))||adIx.get(sade(al(iAd)))||null; if(!r) continue;
+    if(!toplanan.has(r)) toplanan.set(r,[]);
+    toplanan.get(r).push({k,v});
+  }
+  toplanan.forEach((liste,r)=>{ r.tek=liste; });
+  return toplanan.size;
 }
 /* PESIN DENETIM: kaydetmedeki (topmSaveAll) denetimin AYNISI, yazmadan. 100
    satirlik bir dosyada hatayi ancak "Tumunu Ekle"ye basinca gormek gec kaliyordu.
@@ -20858,7 +20926,7 @@ function _topmSatirCoz(r,i,gorulen){
   return {mat:{id:uid(),code,barkod:String(r.barkod||'').trim(),name,resmi,piyasa:piyasaTemiz(r.piyasa),brand:(r.brand||[]).join('\n'),unit:String(r.unit||'').trim(),cat,
     note:String(r.note||'').trim(),note2:String(r.note2||'').trim(),img:r.img||null,img2:r.img2||null,
     standart:String(r.standart||'').trim(),weight:weightRaw!==''?Number(weightRaw):null,
-    tags:(r.tags||[]).slice(),altCodes,varyant,proje:String(r.proje||'').trim(),createdAt:now,updatedAt:now}};
+    tags:(r.tags||[]).slice(),altCodes,varyant,proje:String(r.proje||'').trim(),tek:matTek(r),createdAt:now,updatedAt:now}};
 }
 // TUMUNU EKLE: gecerli kutular tek istekte yazilir, hatali kutular sayfada kalir
 // ve nedeni kutunun basinda gorunur - kullanici bastan doldurmak zorunda kalmaz.
@@ -20925,7 +20993,7 @@ async function topmSaveAll(){
    yalnizca eski kod/adla bagli kalemleri bu yuzden kopuyordu; burada kopmaz.
    YAZIM: tum urunler tek sbUpsertProjeMaterials, tum kalemler tek sbUpsertProjeSpecs
    istegiyle - urun basina istek kotayi bosuna yerdi. */
-const TOPM_DUZ_ALAN=['name','resmi','piyasa','code','barkod','brand','varyant','standart','weight','unit','cat','tags','proje','note','note2','img','img2'];
+const TOPM_DUZ_ALAN=['name','resmi','piyasa','code','barkod','brand','varyant','standart','weight','unit','cat','tags','proje','note','note2','tek','img','img2'];
 // sartname satirina KOPYALANAN malzeme alanlari (bkz. saveMaterial affectedSpecs)
 const TOPM_SPEC_KOPYA=['code','name','unit','brand','standart','weight','tags','img'];
 /* Urunlerin sartname kalemlerinde FIILEN kullanildigi bolumler (materialUsage ile ayni
@@ -20954,7 +21022,7 @@ function _topmDuzSatir(m,kat){
   const r={id:m.id,name:m.name||'',resmi:matResmi(m),piyasa:matPiyasaKayitli(m),code:m.code||'',barkod:m.barkod||'',brand:matBrandParts(m.brand),
     varyant:{alanlar:v.alanlar.slice(),satirlar:v.satirlar.map(x=>({kod:x.kod,d:(x.d||[]).slice()}))},
     standart:m.standart||'',weight:m.weight!=null?String(m.weight):'',unit:m.unit||'',cat:m.cat||catSart,
-    tags:vaFormEtiket('proje',m),proje:m.proje||'',note:m.note||'',note2:m.note2||'',img:m.img||null,img2:m.img2||null,err:'',
+    tags:vaFormEtiket('proje',m),proje:m.proje||'',note:m.note||'',note2:m.note2||'',tek:matTek(m),img:m.img||null,img2:m.img2||null,err:'',
     useCats,catSart};
   r._o=_topmDuzAlanlar(r); return r;
 }
@@ -20991,6 +21059,9 @@ function _topmDuzYama(r,m){
   if(d.includes('resmi')){ const nr=resmiTemiz(r.resmi);
     if(JSON.stringify(nr)!==JSON.stringify(matResmiKayitli(m))) p.resmi=nr; }
   if(d.includes('tags')&&JSON.stringify(r.tags||[])!==JSON.stringify(m.tags||[])) p.tags=(r.tags||[]).slice();
+  // teknik bilgi: bosluk kirpilmis satirlar butun olarak karsilastirilir (detay tablosuyla ayni sekil)
+  if(d.includes('tek')){ const nt=matTek(r);
+    if(JSON.stringify(nt)!==JSON.stringify(matTek(m))) p.tek=nt; }
   if(d.includes('img')&&(r.img||null)!==(m.img||null)) p.img=r.img||null;
   if(d.includes('img2')&&(r.img2||null)!==(m.img2||null)) p.img2=r.img2||null;
   // kod degisince varyant da yeniden ayiklanir: yeni ana kod bir varyant koduyla ayni olamaz
@@ -21211,6 +21282,8 @@ function topmCardHtml(i){
          aciklama tasiyor (detay sayfasinda da acilir kutuda gosteriliyor). input
          Excel'den gelen satir sonlarini kutu icinde duzenlenince yutuyordu. -->
     <div class="frow"><label>Diğer Not <span class="t-meta">(uzun / iki dilli açıklama)</span></label><textarea placeholder="Ek açıklama..." oninput="topmIn(${i},'note2',this.value)">${esc(r.note2)}</textarea></div>
+    <div class="frow"><label>Teknik Bilgi <span class="t-meta">(her satır "Özellik: Değer" - detay sayfasındaki tablo)</span></label>
+      <textarea rows="2" placeholder="Koruma Sınıfı: IP44" oninput="topmTekIn(${i},this.value)">${esc(matTekYazi(r))}</textarea></div>
     <div class="frow two">
       <div><label>Fotoğraf</label>${topmImgHtml(i,1)}</div>
       <div><label>Fotoğraf 2 <span class="t-meta">(opsiyonel)</span></label>${topmImgHtml(i,2)}</div>
@@ -34209,6 +34282,9 @@ function matTek(m){
     ? m.tek.map(r=>({k:String((r&&r.k)||''),v:String((r&&r.v)||'')})).filter(r=>r.k.trim()||r.v.trim())
     : [];
 }
+// Teknik Bilgi tablosunun METIN hali: her satir "Ozellik: Deger" - form kutusu (mt_tek, toplu
+// kutu) bu metni gosterir, _libTekOku geri okur. Mobilizasyon formuyla (l_tek) ayni bicim.
+function matTekYazi(m){ return matTek(m).map(t=>t.k+': '+t.v).join('\n'); }
 let _mdpId=null, _mdpEdit=false, _mdpRows=null, _mdpImgIdx=0;
 // DIGER NOT kutusu acik mi (bkz. .mdp-note-head CSS notu): sayfa bastan cizilse de korunur
 let _mdpNot2Acik=false;
