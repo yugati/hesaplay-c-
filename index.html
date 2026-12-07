@@ -20540,15 +20540,15 @@ function xlsAcilir(basliklar,alan,sayfa,kaynakSutun,n,stil,baslik,hata,ipucu){
 }
 // liste sayfalarinin BIRIM sutunu: sozlukteki TR yazimlar (okuyucu birimKey ile tanir)
 function xlsBirimListesi(){ return birimSozluk().map(t=>t.TR||t.k).filter(Boolean); }
-/* liste sayfalarinin ETIKET sutunu: kutuphanede kullanilan etiketler (tekil, TR sirali).
-   Etiket hucresi virgulle BIRDEN COK deger tasidigi icin dogrulama 'information'
-   duzeyindedir: liste tek etiket secmeye yarar, cok etiket yazilinca Tamam ile kalir. */
-function xlsEtiketListesi(liste){
-  const kume=new Set();
-  (liste||[]).forEach(x=>{ if(!x||x.is_deleted) return; const t=x.tags;
-    (Array.isArray(t)?t:parseTagsCell(t)).forEach(e=>{ e=String(e||'').trim(); if(e) kume.add(e); }); });
-  return [...kume].sort((a,b)=>a.localeCompare(b,'tr'));
-}
+/* liste sayfalarinin ETIKET sutunu: ekrandaki etiket kutusunun onerdigi listeyle AYNI
+   kaynak (ortakEtiketler - proje + mobilizasyon kutuphanelerinin birlesimi). Eskiden
+   her sablon yalnizca kendi kutuphanesinin etiketlerini listeliyordu: proje tarafinda
+   tanimli bir etiket (orn. 'Kablo Bagi') mobilizasyon sablonunun listesinde yoktu, oysa
+   ayni ekranin formu onu oneriyordu. Etiket hucresi virgulle BIRDEN COK deger tasidigi
+   icin dogrulama 'information' duzeyindedir: liste tek etiket secmeye yarar, cok etiket
+   yazilinca Tamam ile kalir. Liste dosya indirildigi andaki durumdur: etiket eklenince
+   sablon yeniden indirilir. */
+function xlsEtiketListesi(){ return ortakEtiketler(); }
 function topmSablonIndir(){
   const wb=XLSX.utils.book_new();
   /* 1) DOLDURULACAK sayfa: yalnizca baslik satiri. Ornek satirlar bilerek AYRI
@@ -20574,7 +20574,7 @@ function topmSablonIndir(){
   const birimler=xlsBirimListesi();
   /* Bu sayfa yalnizca bilgi degil: "Yeni Urunler" sayfasindaki Kategori / Marka / Birim
      hucrelerinin ACILIR LISTESI buradan beslenir (bkz. dogrula, xlsxDondurBayt). */
-  const etiketler=xlsEtiketListesi(DB.proje.materials);
+  const etiketler=xlsEtiketListesi();
   const gecerli=[['BÖLÜM (Kategori sütununun açılır listesi - listede olmayan kabul edilmez)','MARKA (Marka sütununun açılır listesi - liste dışı da yazılabilir)','BİRİM (Birim sütununun açılır listesi)','ETİKET (Etiket sütununun açılır listesi - birden çok etiket virgülle yazılır)']];
   for(let i=0;i<Math.max(bolumler.length,markalar.length,birimler.length,etiketler.length);i++) gecerli.push([bolumler[i]||'',markalar[i]||'',birimler[i]||'',etiketler[i]||'']);
   const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:60},{wch:56},{wch:30},{wch:50}];
@@ -20622,9 +20622,10 @@ function topmSablonIndir(){
     [''],
     ['3) ÇOK DEĞERLİ HÜCRELER - hepsi aynı hücrede, VİRGÜLLE ayrılır:'],
     ['   Marka          : Hilti, Schneider'],
-    ['   Etiket         : Yangın, Exproof, HDG   (açılır liste kütüphanedeki'],
-    ['                    etiketleri gösterir; birden çok etiket yazınca çıkan'],
-    ['                    uyarıda Tamam\'a basın)'],
+    ['   Etiket         : Yangın, Exproof, HDG   (açılır liste sistemdeki tüm'],
+    ['                    etiketleri gösterir - proje ve mobilizasyon kütüphanesi'],
+    ['                    birlikte, dosyanın indirildiği andaki durum; birden çok'],
+    ['                    etiket yazınca çıkan uyarıda Tamam\'a basın)'],
     ['   Eş Kodlar      : TDR-121491, ESKI-4471    (AYNI ürünün bilindiği diğer'],
     ['                    kodlar - eski kod, tedarikçi kodu; ana kod yazılmaz)'],
     [''],
@@ -21543,15 +21544,17 @@ function topgSablonIndir(){
      Ambar Excel RAPORU'nda sayfa durmaya devam eder - orasi cikti, giris degil. */
   /* GRUPLAR: Grup sutununa yazilabilecek MEVCUT degerler. Proje tarafindaki
      "Bolum"un aksine grup SERBESTTIR (yeni grup yazilabilir) - liste yalnizca
-     ayni grubun iki farkli yazimla (SIGORTA / Sigortalar) bolunmemesi icindir. */
-  const gruplar=libGroups();
+     ayni grubun iki farkli yazimla (SIGORTA / Sigortalar) bolunmemesi icindir.
+     Kaynak ekrandaki kutu listesiyle (topgGrupList, openLibModal) AYNI: ortakGruplar -
+     proje bolumleri + proje kategorileri + ambar gruplari + alet gruplari. */
+  const gruplar=ortakGruplar();
   const markalar=markaListesi().map(x=>x.ad).sort((a,b)=>String(a).localeCompare(String(b),'tr'));
   const cinsler=libCinsler();
   const birimler=xlsBirimListesi();
   const ozellikler=[...new Set([...GECICI_OZELLIK_ALAN.map(a=>a.ad),...DB.gecici.lib.flatMap(x=>(Array.isArray(x.tek)?x.tek:[]).map(r=>String((r&&r.k)||'').trim()))])].filter(Boolean);
   /* Bu sayfa yalnizca bilgi degil: "Yeni Malzemeler" sayfasindaki Kategori / Marka / Birim
      ve "Ozellikler" sayfasindaki Ozellik hucrelerinin ACILIR LISTESI buradan beslenir. */
-  const etiketler=xlsEtiketListesi(DB.gecici.lib);
+  const etiketler=xlsEtiketListesi();
   const gecerli=[['KATEGORİ (Kategori sütununun açılır listesi - yenisi de yazılabilir)','MARKA (Marka sütununun açılır listesi - liste dışı da yazılabilir)','MALZEME CİNSİ (Ozellikler sayfasında Değer olarak yazılır)','BİRİM (Birim sütununun açılır listesi)','ÖZELLİK (Ozellikler sayfasının açılır listesi)','ETİKET (Etiket sütununun açılır listesi - birden çok etiket virgülle yazılır)']];
   for(let i=0;i<Math.max(gruplar.length,markalar.length,cinsler.length,birimler.length,ozellikler.length,etiketler.length);i++) gecerli.push([gruplar[i]||'',markalar[i]||'',cinsler[i]||'',birimler[i]||'',ozellikler[i]||'',etiketler[i]||'']);
   const wsG=XLSX.utils.aoa_to_sheet(gecerli); wsG['!cols']=[{wch:58},{wch:56},{wch:44},{wch:30},{wch:40},{wch:50}];
@@ -21632,7 +21635,8 @@ function topgSablonIndir(){
     ['5) Birim boş bırakılırsa ADET yazılır.'],
     [''],
     ['6) Kategori serbesttir: hücredeki AÇILIR LİSTE ("Gruplar" sayfasından)'],
-    ['   mevcut kategorileri sunar, yeni bir kategori adı da yazabilirsiniz'],
+    ['   sistemdeki kategorileri sunar (ambar grupları ile proje bölümleri /'],
+    ['   kategorileri birlikte), yeni bir kategori adı da yazabilirsiniz'],
     ['   (uyarıda Tamam\'a basın). Aynı kategorinin iki farklı yazımla bölünmemesi'],
     ['   için önce listeye bakın. Marka, Birim ve Özellik hücrelerinde de aynı'],
     ['   biçimde açılır liste vardır.'],
@@ -21678,8 +21682,9 @@ function topgSablonIndir(){
     ['    devam eder - dönüştürmeniz gerekmez.'],
     [''],
     ['14) Etiket ve Eş Kodlar hücre içinde VİRGÜLLE ayrılır'],
-    ['    (örn. "Yangın, İç Mekân"). Etiket hücresindeki açılır liste'],
-    ['    kütüphanedeki etiketleri gösterir; birden çok etiket yazınca çıkan'],
+    ['    (örn. "Yangın, İç Mekân"). Etiket hücresindeki açılır liste sistemdeki'],
+    ['    tüm etiketleri gösterir (proje ve mobilizasyon kütüphanesi birlikte,'],
+    ['    dosyanın indirildiği andaki durum); birden çok etiket yazınca çıkan'],
     ['    uyarıda Tamam\'a basın. Ağırlık birim ağırlıktır (kg).'],
     [''],
     ['15) VARYANT AİLESİ: aynı ürünün bedenleri / ölçüleri (İkaz Yeleği S, M, L)'],
@@ -30656,7 +30661,9 @@ function ortakGruplar(){
   return [...gor.values()].sort((a,b)=>a.localeCompare(b,'tr'));
 }
 function ortakEtiketler(){
-  const l=[...((DB.proje&&DB.proje.materials)||[]).flatMap(m=>m.tags||[]),...((DB.gecici&&DB.gecici.lib)||[]).flatMap(x=>x.tags||[])];
+  // silinmis kayit sayilmaz; eski kayitta metin olarak kalmis etiket hucresi de okunur
+  const kayitlar=[...((DB.proje&&DB.proje.materials)||[]),...((DB.gecici&&DB.gecici.lib)||[])].filter(x=>x&&!x.is_deleted);
+  const l=kayitlar.flatMap(x=>Array.isArray(x.tags)?x.tags:parseTagsCell(x.tags));
   const gor=new Map(); l.forEach(t=>{ const v=String(t||'').trim(); if(!v) return; const k=v.toLowerCase(); if(!gor.has(k)) gor.set(k,v); });
   return [...gor.values()].sort((a,b)=>a.localeCompare(b,'tr'));
 }
