@@ -48599,6 +48599,9 @@ function nordXmProfil(){
       ['ozelNo',h=>/^(ozel no|ozel numara|ozel kod|yerlesim kodu|yerlesim no|kks|kks kodu|tag|tag no|etiket no|обозначение|маркировка)$/.test(h)],
       ['miktar',tani('miktar')],['birim',tani('birim')],['marka',tani('marka')],['ad',tani('ad')]],
     ornek:[['ORNEK-KOD','Örnek malzeme (bu satırı silin)','',10,'adet','']],
+    sayfaAd:'Siparis',ornekler:nordXmOrnekler(),listeler:nordXmListeler,dogrula:nordXmDogrula,okubeni:nordXmOkubeni,
+    sablonDosya:()=>ciktiAdi(['Sipariş Şablonu',NORD&&NORD.bina,nordSartOzet()],'xlsx'),
+    sablonNot:'Şablonda <b>ORNEK</b> (dolu örnek satırlar), <b>Kalemler</b> ve <b>Özel Kodlar</b> (seçili binanın şartname kalemleri - kod, ad, özel no, birim, marka), <b>Listeler</b> (birim / marka) ve <b>OKUBENİ</b> sayfaları vardır; Ürün Kodu, Özel No, Birim ve Marka hücreleri bu sayfalardan açılır liste olarak seçilir.',
     kaynaklar:()=>[{src:'sart',label:'Şartname',renk:'var(--blue)',items:()=>nordXmKalemler()}],
     kodlar:r=>[r.ozelNo,r.kod],
     neden:{kod:'kalemin ürün kodu birebir',eskod:'Excel kodu kalemin özel / varyant kodu',
@@ -48611,6 +48614,94 @@ function nordXmProfil(){
     yokNot:'elle seçim bekleyen satır olarak eklenir (Excel metni satırda kalır)',
     ekleEtiket:n=>fmtNum(n)+' Satırı Siparişe Ekle',
     ekle:(sec,X)=>nordXmEkle(sec,X)};
+}
+/* ---- siparis sablonunun sayfalari (xmSablonIndir'e profil uzerinden gider) ---- */
+// ORNEK sayfasi: gercek kullanim bicimleri - kodla, adla, ozel no ile ayrisan, yalniz kodla
+function nordXmOrnekler(){
+  return [
+    ['121491','Galvaniz Kablo Tavası 200mm','',120,'metre','Hilti'],
+    ['ARM-3665','LED Armatür 36W IP65','',40,'adet','Philips'],
+    ['','Kablo Kanalı 40x40','','1.250,5','metre',''],
+    ['WB-4','Welding Box 4 çıkışlı','TDR-0101',1,'adet',''],
+    ['WB-4','Welding Box 4 çıkışlı','TDR-0102',1,'adet',''],
+    ['KK4040','','',250,'','']];
+}
+/* Kalemler: secili bina + sartname suzgecindeki kalemler (motorun eslestirdigi kume - nordXmKalemler
+   ile ayni). Ozel Kodlar: kalemlerin ozel / kirilim kodlari tek tek (Ozel No hucresinin acilir
+   listesi). Listeler: birim sozlugu + marka listesi. Hepsi dosyanin indirildigi andaki durumdur. */
+function nordXmListeler(){
+  const specs=DB.proje.specs.filter(s=>!s.is_deleted&&(s.bina||'')===((NORD&&NORD.bina)||'')&&nordSartMatch(s))
+    .slice().sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''),'tr')||String(a.name||'').localeCompare(String(b.name||''),'tr'));
+  const kal=[['Ürün Kodu','Malzeme Adı','Özel No','Birim','Marka','Poz','Şartname / Bölüm','Planlanan']];
+  const ozel=[['Özel No','Ürün Kodu','Malzeme Adı']];
+  specs.forEach(s=>{ const mt=specMaterial(s), koz=katAtaKodlar(s);
+    kal.push([s.code||'',s.name||'',koz.join(', '),birimAd(s.unit||''),(mt&&mt.brand)||s.brand||'',s.poz||'',specGroupKey(s),s.openQty?'açık':(s.target!=null&&s.target!==''?s.target:'')]);
+    koz.forEach(k=>ozel.push([k,s.code||'',s.name||''])); });
+  const birimler=xlsBirimListesi(), markalar=markaListesi().map(x=>x.ad).sort((a,b)=>String(a).localeCompare(String(b),'tr'));
+  const lst=[['BİRİM (Birim sütununun açılır listesi)','MARKA (Marka sütununun açılır listesi - liste dışı da yazılabilir)']];
+  for(let i=0;i<Math.max(birimler.length,markalar.length);i++) lst.push([birimler[i]||'',markalar[i]||'']);
+  return [{ad:'Kalemler',satirlar:kal,genis:[18,48,22,10,18,10,26,12]},
+    {ad:'Özel Kodlar',satirlar:ozel,genis:[18,18,48]},
+    {ad:'Listeler',satirlar:lst,genis:[34,56]}];
+}
+function nordXmDogrula(bas,listeler){
+  const n=ad=>{ const L=listeler.find(x=>x.ad===ad); return L?L.satirlar.length-1:0; };
+  return [
+    xlsAcilir(bas,'Ürün Kodu','Kalemler','A',n('Kalemler'),'information','Ürün Kodu',
+      'Bu kod seçili binanın şartname kalemlerinde yok - Tamam ile kalır; yüklemede ad ile aranır, bulunamazsa satır elle seçim bekler.','Listeden seçin ya da kodu yazın (eş kod / varyant kodu da olur)'),
+    xlsAcilir(bas,'Özel No','Özel Kodlar','A',n('Özel Kodlar'),'information','Özel No',
+      'Listede olmayan özel no - Tamam ile kalır. Özel no kalemin kimlik ya da kırılım kodudur; aynı ürünün birden fazla kalemini ayırır.','Listeden seçin (boş bırakılabilir)'),
+    xlsAcilir(bas,'Birim','Listeler','A',n('Listeler'),'information','Birim',
+      'Listede olmayan birim - Tamam ile kalır. Yüklemede kalemin kendi birimi esas alınır; buradaki yalnızca bilgi.','Listeden seçin (boş bırakılabilir)'),
+    xlsAcilir(bas,'Marka','Listeler','B',n('Listeler'),'information','Marka',
+      'Listede olmayan marka - Tamam ile kalır; yalnızca bilgi, eşleştirmeye girmez.','Listeden seçin ya da yazın')];
+}
+function nordXmOkubeni(){
+  const bina=(NORD&&NORD.bina)||'(bina seçilmedi)', sart=nordSartOzet();
+  return [
+    'SİPARİŞ EKLEME ŞABLONU - NASIL KULLANILIR',
+    '',
+    '0) BU DOSYA SİPARİŞ SATIRI HAZIRLAR, HİÇBİR ŞEYİ KAYDETMEZ. "Excel Seç ve Eşleştir" ile yüklenince her satır',
+    '   Sipariş Ekle ekranında bir malzeme satırı olur; sipariş ancak ekrandaki "Siparişi Kaydet" ile kaydedilir.',
+    '   Satırlar yükleme ANINDA ekranda seçili olan binanın şartname kalemleriyle eşleştirilir.',
+    '   Bu şablon şu seçimle indirildi: Bina "'+bina+'"'+(sart?', Şartname "'+sart+'"':', tüm şartnameler')+'.',
+    '   Atama siparişinde Excel Motoru kullanılmaz (Toplu Seç ile kaynak şartnameden seçilir).',
+    '',
+    '1) Sadece "Siparis" sayfasını doldurun. Her satır bir sipariş satırıdır. Başlık satırını silmeyin,',
+    '   sütun adlarını değiştirmeyin; sütun sırası serbesttir, kullanmadığınız sütun boş kalabilir.',
+    '   Başlıklar şablondaki gibi değilse yüklemeden sonra "Sütunlar" penceresinden eşlenir.',
+    '   "ORNEK", "Kalemler", "Özel Kodlar", "Listeler" ve bu sayfa OKUNMAZ; silinebilir, ama "Kalemler",',
+    '   "Özel Kodlar" ve "Listeler" sayfaları "Siparis" sayfasındaki açılır listeleri besler - silinirse listeler kaybolur.',
+    '',
+    '2) SÜTUNLAR',
+    '   Ürün Kodu *    Kalemin ürün / stok kodu. KİMLİKTİR, önce buna bakılır: birebir tutarsa satır yeşil gelir.',
+    '                  Kalemin eş kodu / varyant kodu da kabul edilir (sarı - onayınızı bekler).',
+    '   Malzeme Adı *  Kod yoksa (ya da tutmazsa) adla aranır: ad benzerliğine göre sarı gelir, en iyi aday önerilir;',
+    '                  ⇄ ile doğrusunu seçersiniz. Kod ya da ad sütunlarından en az biri dolu olmalı.',
+    '   Özel No        Aynı ürünün birden fazla kalemi varsa (welding box, klemens kutusu: her biri ayrı özel numarayla)',
+    '                  doğru kalemi bu numara ayırır - varsa koddan ÖNCE denenir. Kırılım (plan) koduysa satırın kırılımı',
+    '                  ve lokasyonu da bu koddan çözülür. "Özel Kodlar" sayfasında kalem kalem listelenmiştir.',
+    '   Miktar         Sayı. "120", "12,5", "1.234,5" ve "12 adet" okunur; boşsa satır miktarsız gelir, ekranda girersiniz.',
+    '                  Eksi ya da sıfır miktar okunmaz.',
+    '   Birim          Bilgi amaçlı: yüklemede kalemin şartnamedeki birimi esas alınır. Listeler > BİRİM\'den seçin.',
+    '   Marka          Bilgi amaçlı, eşleştirmeye girmez. Listeler > MARKA\'dan seçin ya da yazın.',
+    '',
+    '3) RENKLER (yüklemeden sonra)',
+    '   Yeşil  - kod birebir tuttu, satır hazır.',
+    '   Sarı   - motorun tahmini (eş kod, ad benzerliği, aynı kodla birden çok kalem): Evet deyin ya da ⇄ ile doğrusunu seçin.',
+    '   Kırmızı- eşleşmedi: satır yine eklenir, ekranda "seçim bekliyor" olarak durur; Excel metni satırda kalır.',
+    '   Zaten sipariş satırlarında olan bir kalem tekrar gelirse uyarı verilir; eklenirse ikinci satır olur (mükerrer rozeti).',
+    '',
+    '4) "Kalemler" SAYFASI',
+    '   Seçili bina ve şartnamedeki kalemlerin kod, ad, özel no, birim, marka, poz, bölüm ve planlanan miktarı -',
+    '   dosyanın indirildiği andaki durum. Buradan kopyalayıp "Siparis" sayfasına yapıştırabilir ya da Ürün Kodu',
+    '   hücresindeki açılır listeden seçebilirsiniz. Şartnameye kalem eklenince şablonu yeniden indirin.',
+    '',
+    'SIK YAPILAN HATALAR',
+    '  - ORNEK sayfasına yazmak (okunmaz). Örnek satırları "Siparis" sayfasına kopyalayıp silmeyi unutmak.',
+    '  - Başka binanın kodlarını yüklemek: kalemler binaya bağlıdır, ekranda doğru binayı seçtikten sonra yükleyin.',
+    '  - Özel No sütununa ürün kodunu yazmak: ürün kodu "Ürün Kodu" sütununa; özel no yalnızca kalemi ayıran numaradır.',
+    '  - Miktar hücresine metin yazmak ("yaklaşık 10"): "10" olarak okunamaz, satır miktarsız gelir.'];
 }
 // secili bina + sartname kalemleri motor kaynagi olarak (nordSpecSrc ile ayni suzgec)
 function nordXmKalemler(){
@@ -52585,14 +52676,19 @@ function _xmBirlesikDoldur(ws){
   });
 }
 // en cok alani taniyan sayfa + baslik satiri (ilk 30 satir); kod ya da ad sart, en az iki alan
+/* Sablonun bilgi sayfalari (ORNEK, Kalemler, OKUBENI...) da "Urun Kodu | Malzeme Adi"
+   basligi tasir; once onlar DISINDAKI sayfalar arasindan secilir, hic aday yoksa hepsine
+   bakilir (kullanicinin kendi dosyasinda tek sayfa "Kalemler" adini tasiyabilir). */
 function _xmOtoBul(X){
-  let en=null;
-  X.wb.SheetNames.forEach(ad=>{ const s=_xmSayfa(X,ad);
-    for(let h=0;h<Math.min(s.yazi.length,30);h++){
-      const col=_xmBasliklar(s.yazi[h],X), n=Object.keys(col).length;
-      if((col.kod!=null||col.ad!=null)&&n>=2&&(!en||n>en.n)) en={ad,h,col,n};
-    } });
-  return en;
+  const bul=adlar=>{ let en=null;
+    adlar.forEach(ad=>{ const s=_xmSayfa(X,ad);
+      for(let h=0;h<Math.min(s.yazi.length,30);h++){
+        const col=_xmBasliklar(s.yazi[h],X), n=Object.keys(col).length;
+        if((col.kod!=null||col.ad!=null)&&n>=2&&(!en||n>en.n)) en={ad,h,col,n};
+      } });
+    return en; };
+  const hepsi=X.wb.SheetNames, veri=hepsi.filter(ad=>!XM_BILGI_SAYFA.test(norm(ad).replace(/\s+/g,' ').trim()));
+  return (veri.length&&bul(veri))||bul(hepsi);
 }
 // "12", 12, "1.234,5", "12,5", "12 adet" -> sayi; okunamazsa NaN (eksi miktar da okunmaz)
 function _xmSayi(v){
@@ -52854,6 +52950,7 @@ function xmAcilis(cfg,onOku){
         <tr>${cfg.alanlar.map((a,i)=>`<td>${esc(ornek[i]==null?'':String(ornek[i]))}</td>`).join('')}</tr>
       </table></div>
       <p class="t-meta" style="margin:8px 0 0;font-size:11px;line-height:1.55">* Kod ya da malzeme adı sütunlarından en az biri gerekli. ${cfg.sutunNot||''}</p>
+      ${cfg.sablonNot?`<p class="t-meta" style="margin:6px 0 0;font-size:11px;line-height:1.55">${cfg.sablonNot}</p>`:''}
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" style="margin-right:auto" onclick="xmSablonIndir()" title="Bu başlıklarla boş bir Excel şablonu indirir - doldurup geri yükleyin">${icoXlsIc()} Şablon İndir</button>
@@ -52870,14 +52967,36 @@ function xmAcilisDosya(e){
   xmDosyaAc(f,A.cfg,A.onOku);
 }
 // profilin basliklariyla bos sablon: ilk satir baslik, ikinci satir silinecek ornek
+/* SABLON: malzeme sablonlariyla (topmSablonIndir) ayni yapi - doldurulacak sayfa YALNIZ
+   baslik tasir, ornek satirlar ayri ORNEK sayfasindadir (silmeyi unutan kullaniciya sahte
+   satir ekletmesin), profil isterse liste sayfalari (cfg.listeler: kalemler, birimler...)
+   ve OKUBENI eklenir. Liste sayfalari ayni zamanda veri sayfasindaki hucrelerin ACILIR
+   LISTESINI besler (cfg.dogrula -> xlsAcilir). Okuyucu bilgi sayfalarini atlar
+   (bkz. XM_BILGI_SAYFA / _xmOtoBul). */
+const XM_BILGI_SAYFA=/^(ornek|okubeni|kalemler|ozel kodlar|listeler|bolumler|gruplar)$/;
 function xmSablonIndir(){
   const A=_XM_ACILIS; if(!A) return;
-  const cfg=A.cfg, bas=xmSablonBasliklar(cfg);
-  const ws=XLSX.utils.aoa_to_sheet([bas,...(cfg.ornek||[])]);
-  ws['!cols']=bas.map(h=>({wch:Math.max(14,Math.min(40,h.length+6))}));
-  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Liste');
-  XLSX.writeFile(wb,(cfg.sablonAd||'excel-motoru')+'-şablon.xlsx');
-  toast('Şablon indirildi - doldurup "Excel Seç" ile geri yükleyin');
+  const cfg=A.cfg, bas=xmSablonBasliklar(cfg), genis=bas.map(h=>({wch:Math.max(14,Math.min(44,h.length+8))}));
+  const veriAd=cfg.sayfaAd||'Liste', wb=XLSX.utils.book_new(), dondur={};
+  // 1) doldurulacak sayfa: yalniz baslik
+  const ws=XLSX.utils.aoa_to_sheet([bas.slice()]); ws['!cols']=genis;
+  XLSX.utils.book_append_sheet(wb,ws,veriAd);
+  // 2) ORNEK: ayni basliklar + dolu satirlar; okunmaz
+  const orn=(cfg.ornekler&&cfg.ornekler.length)?cfg.ornekler:(cfg.ornek||[]);
+  const wsOrn=XLSX.utils.aoa_to_sheet([bas.slice(),...orn.map(r=>r.slice())]); wsOrn['!cols']=genis;
+  XLSX.utils.book_append_sheet(wb,wsOrn,'ORNEK'); dondur['ORNEK']={satir:1};
+  // 3) profilin liste sayfalari: {ad, satirlar:[[baslik...],[...]], genis:[n...]}
+  const listeler=cfg.listeler?cfg.listeler():[];
+  listeler.forEach(L=>{ const w=XLSX.utils.aoa_to_sheet(L.satirlar); if(L.genis) w['!cols']=L.genis.map(n=>({wch:n}));
+    XLSX.utils.book_append_sheet(wb,w,L.ad); dondur[L.ad]={satir:1}; });
+  // 4) veri sayfasinin acilir listeleri (liste sayfalarindan beslenir)
+  const dogrula=(cfg.dogrula?cfg.dogrula(bas,listeler):[]).filter(Boolean);
+  dondur[veriAd]={satir:1,dogrula};
+  // 5) OKUBENI
+  const oku=cfg.okubeni?cfg.okubeni():[];
+  if(oku.length){ const w=XLSX.utils.aoa_to_sheet(oku.map(x=>[x])); w['!cols']=[{wch:118}]; XLSX.utils.book_append_sheet(wb,w,'OKUBENİ'); }
+  xlsxDondurIndir(wb,cfg.sablonDosya?cfg.sablonDosya():ciktiAdi([cfg.baslik,'Şablonu'],'xlsx'),dondur);
+  toast('Şablon indirildi - "'+veriAd+'" sayfasını doldurup "Excel Seç" ile geri yükleyin');
 }
 /* ---- giris: dosya okuma ---- */
 /* Dosyayi okur ve profille pencereyi acar. onOku(X): profilin on kosulu - false donerse
