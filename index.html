@@ -11521,8 +11521,60 @@ function gyFirmaninGunu(y){
 
    Mahal kodu icinde '/' gecebilir (kural: kod oldugu gibi korunur), bu yuzden
    ayirici olarak SON " / sayi" alinir. */
-const GY_TARIH_SATIRI=/^(.*\S)\s+(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s*\((GÜNDÜZ-ДЕНЬ|GÜNDÜZ|GUNDUZ|GECE-НОЧЬ|GECE)\))?$/i;
+/* Parantezdeki vardiya etiketi serbest yazilir: "(GÜNDÜZ-ДЕНЬ)", "(GÜN-ДЕНЬ)", "(ДЕНЬ)",
+   "(GECE-НОЧЬ)", "(НОЧЬ)"... GECE/НОЧЬ ile baslayan gece, gerisi gunduzdur (gyGeceEtiketi). */
+const GY_TARIH_SATIRI=/^(.*\S)\s+(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s*\(([^)]*)\))?$/i;
+const gyGeceEtiketi=et=>/^\s*(GECE|НОЧЬ)/i.test(String(et||''));
 const GY_SAYILI_SATIR=/^(.+?)\s*\/\s*(\d+)$/;
+/* TOPLAM SATIRI: sahadan "TOP-ИТО 91", "TOPLAM-ИТОГО [91]", "TOPLAM: 91", "ИТОГО 91",
+   "TOTAL 91" gibi gelir. Yakalananlar: 1=GECE eki, 2=ВСЕГО/GENEL (gunduz+gece geneli,
+   "TOPLAM-ВСЕГО 95"), 3=sayi. GECE'li ve genel satirlar hesaplanan degerlerdir, okunmaz. */
+const GY_TOPLAM_SATIRI=/^(?:TOP|TOPLAM|TOTAL|ИТОГО|ИТО|ВСЕГО)(?:[\s\-\/]*(?:ИТО|ИТОГО|TOPLAM|TOTAL))?(?:[\s\-]*(GECE(?:-НОЧЬ)?|НОЧЬ))?(?:[\s\-]*(ВСЕГО|GENEL))?\s*[:=\-]?\s*\[?\s*(\d+)\s*\]?$/i;
+/* ── BASLIK ESLEME (kisaltmaya dayanikli) ──────────────────────────────────
+   Sahadan gelen metinde basliklar kisaltilmis olur: "KABLO MONT.-МОНТ. КАБ." ortak
+   listedeki "KABLO MONTAJI-МОНТАЖ КАБЕЛЯ"dir, "YANGIN SİS.-С. ПОЖАРНАЯ З." de
+   "YANGIN SİSTEMİ-СИСТЕМА ПОЖАРНАЯ ЗАЩИТЫ". Birebir ad tutmayinca her seferinde yeni
+   bir baslik aciliyordu; ayni is iki baslik altinda bolunuyordu.
+   Kural: iki ad da kelimelere bolunur (bosluk / tire / egik cizgi / parantez ayirir);
+   metindeki HER kelime ortak basligin kelimeleri icinde SIRAYLA bulunmali. Kelime
+   ya birebir tutar (2 puan) ya da kisaltmadir (1 puan): sonunda nokta varsa
+   ("mont." -> "montaji") ya da en az 4 harfli bir on ek ("montaj" -> "montaji";
+   tersi de gecerli, metin uzun / liste kisa yazilmis olabilir). Aradaki fazla kelime
+   atlanabilir ("TEMİZLİK" -> "GENEL TEMİZLİK"). En yuksek puanli aday secilir;
+   puan esitliginde kelime sayisi metne en yakin olan; o da esitse belirsizdir, yeni
+   baslik acilir (yanlis basliga yazmaktansa). Birebir ad her zaman kazanir. */
+function gyBaslikKelimeler(ad){ return norm(String(ad||'')).split(/[\s\-_\/()\[\],;:]+/).filter(Boolean); }
+function gyBaslikEsle(ad,liste){
+  const adN=norm(String(ad||'')).trim(); if(!adN) return null;
+  const L=(liste||gyBasliklar()||[]).filter(b=>b&&String(b.ad||'').trim());
+  const tam=L.find(b=>norm(b.ad).trim()===adN); if(tam) return tam;
+  const mk=gyBaslikKelimeler(ad); if(!mk.length) return null;
+  const kel=(t,k)=>{ if(t===k) return 2;
+    const td=t.replace(/\.+$/,''), kd=k.replace(/\.+$/,'');
+    if(!td||!kd) return 0;
+    if(td===kd) return 2;
+    if(t.endsWith('.')&&kd.startsWith(td)) return 1;
+    if(k.endsWith('.')&&td.startsWith(kd)) return 1;
+    if(td.length>=4&&kd.startsWith(td)) return 1;
+    if(kd.length>=4&&td.startsWith(kd)) return 1;
+    return 0; };
+  /* KAPSAMA: metindeki kelimeler, ortak basligin AYNI ALFABEDEKI kelimelerinin en az
+     yarisini karsilamali - "KABLO" tek basina dort kelimelik bir basliga yapismasin;
+     yalniz Turkce yarisi yazilmis "YANGIN SİS." ise Rusca yarisi sayilmadan tutar. */
+  const kiril=/[\u0400-\u04FF]/, latinVar=mk.some(t=>!kiril.test(t)), kirilVar=mk.some(t=>kiril.test(t));
+  const adaylar=[];
+  L.forEach(b=>{ const bk=gyBaslikKelimeler(b.ad); let j=0, puan=0;
+    for(const t of mk){ let p=0; while(j<bk.length){ p=kel(t,bk[j]); j++; if(p) break; }
+      if(!p) return; puan+=p; }
+    const ilgili=bk.filter(t=>(kiril.test(t)?kirilVar:latinVar)).length;
+    if(mk.length<Math.ceil(ilgili/2)) return;
+    adaylar.push({b,puan,fark:Math.abs(bk.length-mk.length)}); });
+  if(!adaylar.length) return null;
+  adaylar.sort((x,y)=>y.puan-x.puan||x.fark-y.fark);
+  const en=adaylar[0];
+  if(adaylar.length>1&&adaylar[1].puan===en.puan&&adaylar[1].fark===en.fark) return null;   // belirsiz
+  return en.b;
+}
 function gyBolSayili(satir){
   const m=GY_SAYILI_SATIR.exec(String(satir||'').trim());
   return m?{ad:m[1].trim(),sayi:Number(m[2])}:null;
@@ -11531,12 +11583,14 @@ function gyMetinCoz(metin){
   const ham=String(metin||'').replace(/\r\n?/g,'\n').split('\n');
   const bloklar=[]; let kume=[];
   // satir sonundaki "[69]" bina toplamidir (gyFirmaMetni yazar) - hesaplanan deger, okunmaz
-  ham.forEach(l=>{ const t=l.trim().replace(/^(.*\S)\s*\[\d+\]$/,'$1');
+  // TOPLAM satiri "[91]" bicimiyle de gelir: koseli parantez temizlenmeden once taninir
+  ham.forEach(l=>{ const h=l.trim(); const t=GY_TOPLAM_SATIRI.test(h)?h:h.replace(/^(.*\S)\s*\[\d+\]$/,'$1');
     if(!t){ if(kume.length){bloklar.push(kume); kume=[];} return; }
     kume.push(t); });
   if(kume.length) bloklar.push(kume);
 
-  const bilinen=new Set((gyBasliklar()||[]).map(b=>norm(b.ad)));
+  const basliklar=gyBasliklar()||[];
+  const bilinen={has:ad=>!!gyBaslikEsle(ad,basliklar)};
   const kayitlar=[];
   let k=null, bl=null, vardiya='GUNDUZ';    // k: firma bolumu, bl: o firmanin eldeki BINA bolumu
   const yeniKayit=(firma,tarih)=>{ k={firma:firma||'',tarih:tarih||'',top:null,geceVar:false,binalar:[]}; bl=null; vardiya='GUNDUZ'; kayitlar.push(k); return k; };
@@ -11572,22 +11626,31 @@ function gyMetinCoz(metin){
   bloklar.forEach(blok=>{
     // eski bicim: tek basina 'GECE' satiri gece bolumunu acar
     if(blok.length===1&&/^GECE(-НОЧЬ)?$/i.test(blok[0])){ if(k) k.geceVar=true; vardiya='GECE'; bl=null; return; }
-    if(blok.length===1&&/^(TOPLAM GECE|TOP-ИТО GECE(-НОЧЬ)?|TOPLAM-ВСЕГО)\s+\d+$/i.test(blok[0])) return;
-    // TOP satiri tek basina durur ve FIRMANIN toplamidir (binalarin degil)
-    const top=blok.length===1&&new RegExp('^'+GY_TOP_ETIKET.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s+(\\d+)$','i').exec(blok[0]);
-    if(top){ if(k) k.top=Number(top[1]); return; }
+    /* TOP satiri FIRMANIN yazilan toplamidir (binalarin degil). Tek basina bir blok
+       olarak gelir; bos satirsiz, son blogun dibine yapisik da gelebilir - o zaman
+       bloktan ayrilir. GECE'li ve ВСЕГО'lu (genel) toplamlar hesaplanan degerdir, atlanir. */
+    let topDeger=null;
+    if(blok.some(l=>GY_TOPLAM_SATIRI.test(l))){
+      const kalan=[];
+      blok.forEach(l=>{ const m=GY_TOPLAM_SATIRI.exec(l); if(!m){ kalan.push(l); return; }
+        if(!m[1]&&!m[2]) topDeger=Number(m[3]); });   // gece / genel toplam okunmaz
+      if(!kalan.length){ if(k&&topDeger!=null) k.top=topDeger; return; }
+      blok=kalan;
+    }
+    // toplam, blogun firma basligi islendikten SONRA o firmaya yazilir (ayni blokta gelebilir)
+    const topYaz=()=>{ if(k&&topDeger!=null) k.top=topDeger; };
     const bas=GY_TARIH_SATIRI.exec(blok[0]);
     if(bas){
       // yakalananlar: 1=firma, 2=gun, 3=ay, 4=yil, 5=vardiya etiketi  ->  YYYY-AA-GG
       const tarih=bas[4]+'-'+giZ(+bas[3])+'-'+giZ(+bas[2]);
-      const geceBas=/^GECE/i.test(bas[5]||'');
+      const geceBas=gyGeceEtiketi(bas[5]);
       // '(GECE-НОЧЬ)' basligi ayni firma+tarihin gece bolumudur: yeni kayit acilmaz, eldekine eklenir
       if(geceBas&&k&&norm(k.firma)===norm(bas[1])&&k.tarih===tarih){ k.geceVar=true; vardiya='GECE'; bl=null; }
       else { yeniKayit(bas[1], tarih); if(geceBas){ k.geceVar=true; vardiya='GECE'; } }
-      blokIsle(blok.slice(1)); return;
+      blokIsle(blok.slice(1)); topYaz(); return;
     }
     if(!k) yeniKayit('','');            // basliksiz metin: eldeki yaziya islenir
-    blokIsle(blok);
+    blokIsle(blok); topYaz();
   });
   kayitlar.forEach(r=>{
     r.binalar.forEach(b=>{ b.gruplar=b.gruplar.filter(g=>g&&String(g.ad||'').trim()); });
@@ -11952,8 +12015,8 @@ function openGunlukYazi(tarih,id){
           <input id="gy_toplam" type="number" min="0" step="1" value="${_GY.toplamElle===0||_GY.toplamElle?esc(_GY.toplamElle):''}" placeholder="-" oninput="gySetToplam(this.value)"${kilit}></label></div>
       <div id="gyFarkUyari" class="gy-fark hidden"></div>
       <div id="gyOku" class="gy-oku hidden">
-        <div class="gy-oku-h">Sahadan gelen yazıyı olduğu gibi yapıştırın — başlıklar, mahaller ve TOP satırı okunur</div>
-        <textarea id="gy_oku_metin" placeholder="YUEM 27.08.2026&#10;UKS&#10;TAVA-KMK&#10;00UKS10R002 / 4&#10;..."></textarea>
+        <div class="gy-oku-h">Sahadan gelen yazıyı olduğu gibi yapıştırın — firma + tarih satırı, bina kodu ("00UYB [83]"), başlıklar, mahaller ("00UYB10R034 / 3"), odasız başlıklar ("KABLO MONT. / 16") ve TOPLAM satırı okunur. Kısaltılmış başlıklar ("KABLO MONT." = "KABLO MONTAJI") ortak listeden tanınır; köşeli parantezdeki bina toplamları yok sayılır.</div>
+        <textarea id="gy_oku_metin" placeholder="BYKARA 09.12.2026 (GÜN-ДЕНЬ)&#10;00UYB [83]&#10;AYDINLATMA-ОСВЕЩЕНИЯ&#10;00UYB10R034 / 3&#10;00UYB10R035 / 3&#10;&#10;KABLO MONT.-МОНТ. КАБ. / 16&#10;&#10;GENEL SAHA-ОБЩ. ТЕР. / 6&#10;AMBAR-СКЛАД / 2&#10;&#10;TOPLAM-ИТОГО [91]"></textarea>
         <div class="gy-oku-btn"><button class="gy-satir-ekle" onclick="gyOkuAc()">Vazgeç</button><button class="btn btn-add" onclick="gyOkuUygula()">Oku</button></div>
       </div>
       <div class="frow" style="margin:14px 0 0">
@@ -12411,10 +12474,10 @@ function gyOkuUygula(){
    basliklar binalardan cikarilip sonda TEK bir Genel bolumde toplanir. */
 function gyOkuBolumAyir(binalar){
   if(!gyAyrimVar()) return binalar;
-  const disi=new Set(gyBasliklar().filter(b=>b.binasiz).map(b=>norm(b.ad)));
+  const basliklar=gyBasliklar();
   const genel={bina:'',genel:true,gruplar:[]}, out=[];
   binalar.forEach(b=>{
-    const kalan=b.gruplar.filter(g=>{ if(!disi.has(norm(g.ad))) return true; genel.gruplar.push(g); return false; });
+    const kalan=b.gruplar.filter(g=>{ const e=gyBaslikEsle(g.ad,basliklar); if(!e||!e.binasiz) return true; genel.gruplar.push(g); return false; });
     if(kalan.length) out.push({...b,gruplar:kalan});
   });
   if(genel.gruplar.length) out.push(genel);
@@ -12442,15 +12505,18 @@ function gyOkuBolum(r,not){
      Mevcut basliklarin SIRASI degistirilmez: sira ortak bir ozelliktir, metin
      yuzunden oynatmak diger firmalarin ciktisini da degistirirdi. */
   let yeniBaslik=0, atlanan=0, sonIx=-1;
-  const yerler=[];
+  const yerler=[], eslenen=[];
   /* Sonuc, YAPISTIRILAN metnin aynisi olmali: formda duran eski sayilar once
      temizlenir, yoksa metinde gecmeyen basliklarin eski degerleri kalir ve
      ortaya metinle ayni olmayan bir karisim cikardi. */
   const oncekiToplam=gyToplam(gyEldeki());
   _GY.gruplar.forEach(g=>{ g.satirlar=[]; g.kisi=''; g.geceKisi=''; });
   if(oncekiToplam) not.push('Formdaki önceki '+oncekiToplam+' kişi metindekiyle değiştirildi');
+  // metindeki ad ortak listedeki hangi basliktir (kisaltma dahil - bkz. gyBaslikEsle)
+  const bul=ad=>{ const e=gyBaslikEsle(ad,_GYB); return e?_GYB.indexOf(e):-1; };
   r.gruplar.forEach((g,gi)=>{
-    let i=_GYB.findIndex(b=>b&&norm(b.ad)===norm(g.ad));
+    let i=bul(g.ad);
+    if(i>=0&&norm(_GYB[i].ad)!==norm(g.ad)) eslenen.push(g.ad+' → '+_GYB[i].ad);
     if(i<0){
       const yeni={id:uid(),ad:g.ad,odali:!!g.odali,ayri:!!g.ayri,binasiz:!!g.binasiz};
       if(sonIx>=0) i=sonIx+1;
@@ -12461,7 +12527,7 @@ function gyOkuBolum(r,not){
            basligin onune konur. */
         i=_GYB.length;
         for(let j=gi+1;j<r.gruplar.length;j++){
-          const n=_GYB.findIndex(b=>b&&norm(b.ad)===norm(r.gruplar[j].ad));
+          const n=bul(r.gruplar[j].ad);
           if(n>=0){ i=n; break; }
         }
       }
@@ -12511,6 +12577,7 @@ function gyOkuBolum(r,not){
   toast('Metin okundu: '+(_GY.bina||(r.genel?'Genel saha':'bina yok'))+' · '+r.gruplar.length+' başlık, '+oto+' kişi'
     +(yeniBaslik?' · '+yeniBaslik+' yeni başlık ortak listeye eklendi':'')
     +(atlanan?' · '+atlanan+' satır atlandı':''));
+  if(eslenen.length) toast('Kısaltılmış başlık tanındı: '+eslenen.join(' · '));
   if(_GYKUYRUK.length) toast('Sırada '+_GYKUYRUK.length+' bina daha var ('
     +_GYKUYRUK.map(x=>x.bina||(x.genel?'Genel saha':'?')).join(', ')+') - Kaydet\'e basınca sırayla açılacak');
   not.forEach(m=>toast(m,'err'));
