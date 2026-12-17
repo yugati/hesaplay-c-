@@ -963,7 +963,7 @@ html[data-mkr-kalin="0"] mark.mkr{font-weight:inherit}
 .tk-ozet .pam-ulke{font-size:12px;padding:5px 8px;color:var(--amber);opacity:1;margin:0}
 .tk-ozet b{display:block;font-size:13px;color:var(--ink)}
 /* RESMI AD PARCALARI: dil basina kutu (yan yana), altinda birlesik Malzeme Ismi onizlemesi */
-.resmi-form.coklu{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.resmi-form.coklu{display:grid;grid-template-columns:repeat(var(--rn,2),minmax(0,1fr));gap:10px}
 .resmi-form.coklu>div{min-width:0}
 @media(max-width:640px){.resmi-form.coklu{grid-template-columns:1fr}}
 .resmi-onizle{margin-top:6px;font-size:11.5px;color:var(--mute);overflow-wrap:anywhere}
@@ -20745,7 +20745,8 @@ function topmSablonIndir(){
     ['   sayfasındaki satıra bağlanır. Kutusu olmayan satır atlanır.'],
     [''],
     ['2) ZORUNLU tek alan: Malzeme İsmi. Diğerleri opsiyoneldir.'],
-    ['   Resmi Adlar: adın dil parçaları, "RU: Анкер-шпилька HST Hilti M8х75/10 | EN: Stud anchor HST Hilti M8х75/10".'],
+    ['   Resmi Adlar: adın dil parçaları, "RU: Анкер-шпилька HST Hilti M8х75/10 | EN: Stud anchor HST Hilti M8х75/10 | TR: Saplama dübel HST Hilti M8х75/10".'],
+    ['   Diller tasarının resmi ad dilleridir (Akkuyu: RU, EN, TR); parçalar hangi sırada yazılırsa yazılsın bu sıraya dizilir.'],
     ['   Doluysa Malzeme İsmi boş bırakılabilir - parçalardan " / " ile kurulur.'],
     ['   Piyasa Adları: ürünün piyasada arandığı adlar, aynı biçimde'],
     ['   ("TR: Klipsli dübel FAZ II Plus 8/30 GS ZP"). Yalnızca arama içindir,'],
@@ -20883,7 +20884,7 @@ function topmExcelDosya(e){
     veri.forEach(row=>{
       // "-" yer tutucu bos sayilir: yoksa Marka'ya "-" adli marka, Agirlik'a tire girerdi
       const al=ix=>ix>=0?_topgYerTutucu(_crTemiz(row[ix])):'';
-      const resmi=parsePiyasaCell(al(iResmi));
+      const resmi=resmiSirala(parsePiyasaCell(al(iResmi)));
       const name=al(iName)||resmiAdKur(resmi), code=al(iCode);   // Malzeme Ismi bossa parcalardan kurulur
       if(!name&&!code){ atlanan++; return; }
       if(/^(REQUIRED|optional|REQ|blank|ZORUNLU|ops)\b/i.test(name)){ atlanan++; return; }   // sablon aciklama satiri
@@ -32625,6 +32626,13 @@ function resmiTemiz(list){
   return out;
 }
 function resmiAdKur(list){ return resmiTemiz(list).map(p=>p.ad).join(' / '); }
+/* Excel'den gelen parcalar tasarinin dil SIRASINA dizilir (17 Ara): hucre "TR: ... | RU: ... | EN: ..."
+   yazilmis olsa da Malzeme Ismi "RU / EN / TR" kurulur - formlar da ayni sirayla kurar, iki yol
+   ayni adi versin. Listede olmayan dil sona, kendi sirasinda. */
+function resmiSirala(list){
+  const d=resmiDiller(), l=resmiTemiz(list);
+  return [...d.map(x=>l.find(p=>p.d===x)).filter(Boolean), ...l.filter(p=>!d.includes(p.d))];
+}
 // metindeki harflerin Kiril payi (0..1); harf yoksa 0
 function _resmiKirilPay(s){ const L=(String(s).match(/\p{L}/gu)||[]).length; return L?((String(s).match(/[\u0400-\u04FF]/g)||[]).length/L):0; }
 // kuyruk karsilastirmasi: Kiril benzeri harfler Latine (х->x, А->A...), kucuk harf, bosluk/virgul yok
@@ -32691,11 +32699,15 @@ function resmiOnarAdaylar(){
     const kalan=parca.slice(1).join(' / ');
     const c=resmiAdCoz(kalan,diller);
     if(!c.kesin||c.list.length<2) return;
-    const yeniAd=resmiAdKur(c.list);
+    /* TR resmi ad dillerindeyse (17 Ara) Turkce parca resmi adin TR parcasidir: liste tasarinin dil
+       sirasina dizilir ("RU / EN / TR"), piyasa adina dokunulmaz. */
+    const trResmi=diller.includes('TR');
+    const liste=trResmi?diller.map(d=>d==='TR'?{d:'TR',ad:ilk}:c.list.find(p=>p.d===d)).filter(Boolean):c.list;
+    const yeniAd=resmiAdKur(liste);
     if(!yeniAd||yeniAd===ad) return;
     const piyasa=matPiyasaKayitli(m);
     const varTR=piyasa.some(p=>p.d==='TR'&&p.ad.toLowerCase()===ilk.toLowerCase());
-    out.push({m, eski:ad, yeni:yeniAd, resmi:c.list, tr:ilk, trEkle:!varTR, piyasa});
+    out.push({m, eski:ad, yeni:yeniAd, resmi:liste, tr:ilk, trResmi, trEkle:!trResmi&&!varTR, piyasa});
   });
   return out;
 }
@@ -32705,7 +32717,7 @@ function openResmiOnar(){
   const l=resmiOnarAdaylar();
   _RONAR={adaylar:l, sec:new Set(l.map(a=>a.m.id))};
   const govde=!l.length?'<div class="matd-empty" style="padding:18px 4px">Onarılacak kayıt yok - adı üç parçaya bölünmüş malzeme bulunamadı.</div>'
-    :`<div class="t-meta" style="margin-bottom:10px;line-height:1.5"><b>${l.length}</b> kayıtta Malzeme İsmi üç parçalı. İşaretlediklerinizde Türkçe parça <b>piyasa adı (TR)</b> olur, Malzeme İsmi <b>${esc(resmiDiller().join(' / '))}</b> parçalarından yeniden kurulur; bağlı şartname kalemlerinin adı da yenilenir. Kod, stok ve bağlar değişmez.</div>
+    :`<div class="t-meta" style="margin-bottom:10px;line-height:1.5"><b>${l.length}</b> kayıtta Malzeme İsmi üç parçalı. İşaretlediklerinizde Türkçe parça ${resmiDiller().includes('TR')?'<b>resmi ad (TR)</b> parçası olur':'<b>piyasa adı (TR)</b> olur'}, Malzeme İsmi <b>${esc(resmiDiller().join(' / '))}</b> parçalarından yeniden kurulur; bağlı şartname kalemlerinin adı da yenilenir. Kod, stok ve bağlar değişmez.</div>
     <div class="vr-bar" style="margin-bottom:8px"><button type="button" class="btn btn-ghost" onclick="resmiOnarSec(true)">Tümünü seç</button><button type="button" class="btn btn-ghost" onclick="resmiOnarSec(false)">Temizle</button></div>
     <div id="ronarListe">${resmiOnarListeHtml()}</div>`;
   document.body.insertAdjacentHTML('beforeend',`<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:860px">
@@ -32720,7 +32732,7 @@ function resmiOnarListeHtml(){
       <div class="t-meta">${esc(a.m.code||'kod yok')}</div>
       <div><span class="t-meta">Eski ad:</span> <s style="opacity:.7">${esc(a.eski)}</s></div>
       <div><span class="t-meta">Yeni ad:</span> <b>${esc(a.yeni)}</b></div>
-      <div><span class="t-meta">Piyasa adı (TR):</span> ${esc(a.tr)}${a.trEkle?'':' <span class="t-meta">(zaten kayıtlı)</span>'}</div>
+      <div><span class="t-meta">${a.trResmi?'Resmi ad (TR):':'Piyasa adı (TR):'}</span> ${esc(a.tr)}${(a.trEkle||a.trResmi)?'':' <span class="t-meta">(zaten kayıtlı)</span>'}</div>
     </div></label>`).join('');
 }
 function resmiOnarTik(id,on){ if(!_RONAR) return; if(on) _RONAR.sec.add(id); else _RONAR.sec.delete(id); const b=document.getElementById('ronarBtn'); if(b) b.textContent='Seçilenleri Onar ('+_RONAR.sec.size+')'; }
@@ -32729,7 +32741,7 @@ async function resmiOnarUygula(){
   if(!_RONAR||!guard('editMaterial')) return;
   const secili=_RONAR.adaylar.filter(a=>_RONAR.sec.has(a.m.id));
   if(!secili.length){ toast('Kayıt seçin','err'); return; }
-  if(!confirm(secili.length+' kayıt onarılacak. Malzeme İsmi değişecek, Türkçe ad piyasa adına taşınacak. Devam edilsin mi?')) return;
+  if(!confirm(secili.length+' kayıt onarılacak. Malzeme İsmi değişecek, Türkçe ad '+(resmiDiller().includes('TR')?'resmi adın TR parçası olacak':'piyasa adına taşınacak')+'. Devam edilsin mi?')) return;
   const btn=document.getElementById('ronarBtn'); if(btn){ btn.disabled=true; btn.textContent='Onarılıyor...'; }
   let ok=0, hata=0;
   for(const a of secili){
@@ -32744,7 +32756,7 @@ async function resmiOnarUygula(){
       ok++;
     }catch(e){ console.error('resmiOnar',e); hata++; }
   }
-  logAction('edit','Resmi ad onarımı: '+ok+' kayıt (Türkçe ad piyasa adına taşındı)'+(hata?', '+hata+' hata':''));
+  logAction('edit','Resmi ad onarımı: '+ok+' kayıt (Türkçe ad '+(resmiDiller().includes('TR')?'resmi adın TR parçası oldu':'piyasa adına taşındı')+')'+(hata?', '+hata+' hata':''));
   closeModal(); _RONAR=null;
   toast(ok+' kayıt onarıldı'+(hata?' - '+hata+' kayıt yazılamadı, tekrar deneyin':''),hata?'err':'ok');
   render();
@@ -32763,7 +32775,7 @@ function resmiFormHtml(p, list, onInput, uyari){
   const kutular=diller.map((d,i)=>{ const v=(l.find(x=>x.d===d)||{}).ad||'';
     return `<div><label>${tek?'Malzeme Adı':'Resmi ad ('+esc(d)+')'}${i===0?' <span class="specf-req">*</span>':''}${i===0?bilgiHtml(tek?'Ürünün KİMLİK adı - kimlik, şartname kopyası ve Excel bu adı kullanır.':'Ürünün KİMLİK adı, dil dil. Parçalar \' / \' ile birleşip <b>Malzeme İsmi</b> olur - kimlik, şartname kopyası ve Excel bu adı kullanır. İlk dil zorunludur.'):''}</label>
       <input id="${p}_resmi_${esc(d)}" data-resmi="${esc(d)}" data-k="${i===0?'name':'resmi'}" value="${esc(v)}" placeholder="${esc(yer[d]||'')}" oninput="${onInput}"></div>`; }).join('');
-  return `<div class="resmi-form${tek?'':' coklu'}">${kutular}</div>`
+  return `<div class="resmi-form${tek?'':' coklu'}" style="--rn:${diller.length}">${kutular}</div>`
     +(tek?'':`<div class="t-meta resmi-onizle" id="${p}_resmi_onizle" title="Kayıtlı Malzeme İsmi: parçalar ' / ' ile birleşir - kimlik, şartname kopyası ve Excel bu adı kullanır">${esc(resmiAdKur(l))||'&nbsp;'}</div>`)
     +(uyari?`<div class="t-meta resmi-uyari">${uyari}</div>`:'');
 }
@@ -33006,13 +33018,25 @@ function resmiDilTemizIst(list){
 }
 function resmiDiller(){ const k=tasariKonum(); return (k&&k.resmiDil&&k.resmiDil.length)?k.resmiDil.slice():RESMI_DIL_VARSAYILAN.slice(); }
 /* ISVEREN ULKESI -> RESMI AD DILLERI (30 Eki, kullanici: "ulke secimi ile yaptir, yazi ile degil").
-   Kural: isverenin dili; isveren projenin ulkesinden FARKLIYSA ve dili EN degilse EN de eklenir
-   (Akkuyu: proje TR, isveren RU -> RU + EN; Turkiye'de Turk isveren -> TR; Rusya'da Rus -> RU;
-   Hindistan'da Hint isveren -> EN). Cipler sonucu gosterir, tiklanarak eklenir / cikarilir (en az bir
+   Kural: isverenin dili; isveren projenin ulkesinden FARKLIYSA ve dili EN degilse EN de eklenir;
+   projenin yapildigi ulkenin dili de farkliysa UCUNCU dil olarak sona eklenir (17 Ara, kullanici:
+   "TR'yi ucuncu dil olarak ekle") - sahadaki Turkce ad da resmi adin parcasi olur, piyasa adina
+   sikismaz. (Akkuyu: proje TR, isveren RU -> RU + EN + TR; Turkiye'de Turk isveren -> TR;
+   Rusya'da Rus -> RU; Hindistan'da Hint isveren -> EN). Sira onemlidir: TR SONDA kalir - Resmi Ad
+   Onarimi basi Latin olan uc parcali adlari "sikismis Turkce" sayar. Cipler sonucu gosterir, tiklanarak eklenir / cikarilir (en az bir
    dil kalir); gizli <p>_resmi kutusu "RU, EN" degerini tasir, konumFormOku onu okur. */
 function konumResmiDilOner(ulke, isveren){
   const u=konumUlke(isveren), d=u?u.dil:'EN';
-  return (isveren&&ulke&&isveren!==ulke&&d!=='EN')?[d,'EN']:[d];
+  const out=(isveren&&ulke&&isveren!==ulke&&d!=='EN')?[d,'EN']:[d];
+  const pu=konumUlke(ulke), pd=pu?pu.dil:'';
+  if(pd&&isveren&&ulke&&isveren!==ulke&&!out.includes(pd)) out.push(pd);
+  return out;
+}
+// kayitli dil listesi oneriden farkliysa cip satirinin altinda "Onerilen: RU + EN + TR - Uygula"
+function konumResmiOneriHtml(p, secili, ulke, isveren){
+  const s=resmiDilTemizIst(secili), o=konumResmiDilOner(ulke,isveren);
+  if(!o.length||o.join()===s.join()) return '';
+  return `<div class="t-meta" style="margin-top:4px">Önerilen: <b>${esc(o.join(' + '))}</b> <button type="button" class="mini-btn" style="margin-left:6px" title="Önerilen dilleri uygula - Kaydet'e basınca geçerli olur" onclick="konumResmiYaz('${p}',${esc(JSON.stringify(o))})">Uygula</button></div>`;
 }
 function konumResmiCipsHtml(p, secili){
   const s=resmiDilTemizIst(secili), adaylar=[...new Set([...s,'RU','EN','TR'])];
@@ -33022,6 +33046,7 @@ function konumResmiYaz(p, list){
   const l=resmiDilTemizIst(list);
   const g=document.getElementById(p+'_resmi'); if(g) g.value=l.join(', ');
   const c=document.getElementById(p+'_resmi_cips'); if(c) c.innerHTML=konumResmiCipsHtml(p,l);
+  const o=document.getElementById(p+'_resmi_oneri'); if(o) o.innerHTML=konumResmiOneriHtml(p,l,(document.getElementById(p+'_ulke')||{}).value,(document.getElementById(p+'_isveren')||{}).value);
 }
 function konumResmiCipTikla(p,d){
   const g=document.getElementById(p+'_resmi'); if(!g) return;
@@ -33049,7 +33074,7 @@ function konumResmiAlanHtml(p, ulke, isveren, resmiDil){
   const l=resmiDilTemizIst(resmiDil);
   return `<div class="frow" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div><label>İşveren ülkesi *</label><select id="${p}_isveren" onchange="konumResmiTazele('${p}')">${konumUlkeSecenekHtml(isveren)}</select></div>
-        <div><label>Resmi ad dilleri</label><div class="pam-dil konum-resmi-cips" id="${p}_resmi_cips">${konumResmiCipsHtml(p,l)}</div><input id="${p}_resmi" type="hidden" value="${esc(l.join(', '))}"></div>
+        <div><label>Resmi ad dilleri</label><div class="pam-dil konum-resmi-cips" id="${p}_resmi_cips">${konumResmiCipsHtml(p,l)}</div><input id="${p}_resmi" type="hidden" value="${esc(l.join(', '))}"><div id="${p}_resmi_oneri">${konumResmiOneriHtml(p,l,ulke,isveren)}</div></div>
       </div>`;
 }
 function tasariKonum(){ return window.AKTIF_TASARI_KONUM||null; }
@@ -33130,7 +33155,7 @@ function tasariKonumAc(o){
         <div><label>Piyasa dili</label><select id="tk_dil">${konumDilSecenekHtml(dil)}</select></div>
       </div>
       ${konumResmiAlanHtml('tk',ulke,isv,k?k.resmiDil:konumResmiDilOner(ulke,isv))}
-      <p class="t-meta" style="margin:0">Tüm kullanıcılar için geçerlidir: piyasa adı modundaki dil ve birim etiketleri bu konumdan türer; <b>resmi ad dilleri</b> işverenin ülkesinden önerilir (yabancı işverende EN de eklenir), künyede her dil için ayrı ad kutusu açılır ve Malzeme İsmi bu sırayla " / " ile birleşir. Kullanıcı başına dil seçimi yoktur. Değişiklik denetim kaydına yazılır.</p>
+      <p class="t-meta" style="margin:0">Tüm kullanıcılar için geçerlidir: piyasa adı modundaki dil ve birim etiketleri bu konumdan türer; <b>resmi ad dilleri</b> işverenin ülkesinden önerilir (yabancı işverende EN ve projenin ülke dili de eklenir), künyede her dil için ayrı ad kutusu açılır ve Malzeme İsmi bu sırayla " / " ile birleşir. Kullanıcı başına dil seçimi yoktur. Değişiklik denetim kaydına yazılır.</p>
     </div>
     <div class="modal-foot"><button class="btn btn-ghost" onclick="tasariKonumKapat(${o.ilk?'true':'false'})">${o.ilk?'Sonra':'İptal'}</button><button class="btn btn-add" onclick="tasariKonumKaydet()">Kaydet</button></div></div></div>`;
   document.body.insertAdjacentHTML('beforeend',html);
@@ -34858,7 +34883,7 @@ function upsertMaterialsFromRows(rows, report){
     /* Resmi ad parcalari piyasa hucresiyle ayni bicimde ("RU: ... | EN: ..."). Malzeme Ismi
        bossa parcalardan " / " ile kurulur; doluysa Malzeme Ismi kimlik olarak kalir, parcalar
        yanina yazilir (bkz. KUNYE_SUTUN "Resmi Adlar"). */
-    const resmi=iResmi>=0?resmiTemiz(parsePiyasaCell(_crTemiz(row[iResmi]))):[];
+    const resmi=iResmi>=0?resmiSirala(parsePiyasaCell(_crTemiz(row[iResmi]))):[];
     const name=_crTemiz(row[iName]).trim()||resmiAdKur(resmi);
     if(!code && !name) continue;
     // sablon aciklama satirini atla
