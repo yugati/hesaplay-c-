@@ -9589,7 +9589,8 @@ function mainNitelik(kaynak,hedef,atla){
    (specProgress / specMontajProgress). Her biri tum diziyi bastan tariyordu:
    kutuphane aramasinda her tusta 703 urun x 938 kalem (~250 ms), Sartname ekraninda
    ve Panoda 938 kalem x 1524 hareket (~90 ms). Burada dizinler cizim BASINA BIR KEZ
-   kurulur ve cizim bitince atilir. Cizim disinda (kayit, silme, birlestirme) onbellek
+   kurulur ve cizim bitince atilir. Malzeme Kunyesi ve Detay Sayfasi da acilirken pencereyi
+   acar (17 Ara) - ikisi de salt okunur kurulumdur. Cizim disinda (kayit, silme, birlestirme) onbellek
    kapalidir; islevler eski dogrudan taramayla calisir - veri degisirken bayat dizin
    okunmaz. Dizin, kurulduktan sonra dizi degistirildiyse (push/yeniden atama) kendini
    yeniler; alan degisikligi cizim icinde beklenmez. Ic ice render derinlik sayar. */
@@ -16322,7 +16323,7 @@ function setOrdBina(b){ ORDBINA=b; render(); }
 function setOrdF(k,v){ ORDF[k]=v; render(); }
 function clearOrdF(){ ORDBINA=''; ORDF={sec:'',sart:'',mat:'',code:'',comp:'',from:'',to:'',pdf:'',tur:'',tag:''}; SEARCH=''; render(); }
 // bir siparis satirinin bagli oldugu sartname kalemi (bolum filtresi specId uzerinden cozer)
-function orderLineSpec(l){ return l&&l.specId?DB.proje.specs.find(s=>s.id===l.specId):null; }
+function orderLineSpec(l){ return l&&l.specId?(specById(l.specId)||undefined):null; }
 /* ETIKET SUZGECI: siparis satirinin etiketleri. Etiket kutuphanede (kunyede) tanimlanir;
    satir alternatifle alindiysa ALTERNATIFIN urunu, degilse sartname kaleminin urunu esas
    alinir (kunyede etiket yoksa kalemdeki kopya - specEtiketleri). Bagi olmayan eski satir
@@ -31286,7 +31287,77 @@ function exportHakedis(){
 /* ─── Alternatif Ürün yardımcıları ─────────────────────────────────────── */
 function altStatusLabel(s){ return {oneri:'Öneri',onaylandi:'Onaylandı','kullanımda':'Kullanımda',reddedildi:'Reddedildi'}[s]||s; }
 function altStatusColor(s){ return {oneri:'var(--amber)',onaylandi:'var(--blue)','kullanımda':'var(--green)',reddedildi:'var(--red)'}[s]||'var(--mute)'; }
-function altReasonLabel(r){ return {tedarik:'Tedarik Sorunu',uretim:'Üretim Durdu',temin:'Uzun Temin Süresi',teknik:'Teknik Sebep'}[r]||r||''; }
+/* DEGISIM SEBEPLERI: dort yerlesik sebep + kullanicinin eklediği ozel sebepler.
+   Ozel sebepler app_settings > 'alt_sebepler' (DB.meta.alt_sebepler) icinde
+   [{k, ad}] olarak durur - marka listesiyle ayni desen, yeni tablo yok. Alternatif
+   kaydinda yalniz anahtar (reason) tutulur; etiket listeden okunur. Ozel anahtar
+   'oz_' on ekiyle acilir ki yerlesik anahtarlarla cakismasin. */
+const ALT_SEBEP_YERLESIK=[['tedarik','Tedarik Sorunu'],['uretim','Üretim Durdu'],['temin','Uzun Temin Süresi'],['teknik','Teknik Sebep']];
+const ALT_SEBEP_AYAR='alt_sebepler';
+function altSebepOzel(){ const a=(typeof DB!=='undefined'&&DB&&DB.meta)?DB.meta[ALT_SEBEP_AYAR]:null; return Array.isArray(a)?a.filter(x=>x&&x.k&&x.ad):[]; }
+function altSebepListesi(){ return ALT_SEBEP_YERLESIK.concat(altSebepOzel().map(x=>[x.k,x.ad])); }
+function altReasonLabel(r){ if(!r) return ''; const x=altSebepListesi().find(z=>z[0]===r); return x?x[1]:r; }
+function altSebepKullanim(k){ return (DB.proje.alternatives||[]).filter(a=>a.reason===k).length; }
+/* Acilir listenin HTML'i: yerlesikler ustte, ozel sebepler "Eklenenler" grubunda */
+function altSebepSelectHtml(cur){
+  const op=([v,l])=>`<option value="${esc(v)}"${cur===v?' selected':''}>${esc(l)}</option>`;
+  const oz=altSebepOzel();
+  return `<select id="alt_reason" onchange="altSebepSilSatiriGuncelle()">${ALT_SEBEP_YERLESIK.map(op).join('')}${oz.length?`<optgroup label="Eklenenler">${oz.map(x=>op([x.k,x.ad])).join('')}</optgroup>`:''}</select>`;
+}
+/* Secili sebep ozel ve kullanici yonetici ise "Bu sebebi sil" satiri gorunur */
+function altSebepSilSatiriGuncelle(){
+  const sel=document.getElementById('alt_reason'), sat=document.getElementById('alt_sebep_sil'); if(!sel||!sat) return;
+  const k=sel.value, oz=altSebepOzel().find(x=>x.k===k);
+  if(!oz||!isAdmin()){ sat.style.display='none'; sat.innerHTML=''; return; }
+  const n=altSebepKullanim(k);
+  sat.style.display='';
+  sat.innerHTML=n?`<span class="t-meta">"${esc(oz.ad)}" ${n} alternatifte kullanılıyor - silinemez</span>`
+    :`<button type="button" class="btn btn-ghost" style="padding:4px 10px;font-size:12px;border-color:var(--red)55;color:var(--red)" onclick="altSebepSil('${esc(k)}')">${icoTrash()} "${esc(oz.ad)}" sebebini sil</button>`;
+}
+function altSebepYeniAc(){
+  const kutu=document.getElementById('alt_sebep_yeni'); if(!kutu) return;
+  const acik=kutu.style.display!=='none'; kutu.style.display=acik?'none':'';
+  if(!acik){ const i=document.getElementById('alt_sebep_ad'); if(i){ i.value=''; i.focus(); } }
+}
+let _altSebepKaydediyor=false;
+async function altSebepEkle(){
+  if(_altSebepKaydediyor) return;
+  const inp=document.getElementById('alt_sebep_ad'); if(!inp) return;
+  const ad=inp.value.trim().replace(/\s+/g,' ');
+  if(!ad){ toast('Sebep adı boş olamaz','err'); inp.focus(); return; }
+  if(ad.length>60){ toast('Sebep adı en fazla 60 karakter','err'); return; }
+  const n=norm(ad).trim();
+  const var_=altSebepListesi().find(([k,l])=>norm(l).trim()===n);
+  if(var_){ const sel=document.getElementById('alt_reason'); if(sel){ sel.value=var_[0]; altSebepSilSatiriGuncelle(); } toast('Bu sebep zaten listede - seçildi'); altSebepYeniAc(); return; }
+  // anahtar: ad'dan turetilir, cakisirsa sayi eklenir
+  let taban='oz_'+n.replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,30)||'oz_sebep';
+  let k=taban, i=2; const mevcut=new Set(altSebepListesi().map(x=>x[0])); while(mevcut.has(k)) k=taban+'_'+(i++);
+  const liste=altSebepOzel().map(x=>({k:x.k,ad:x.ad})).concat([{k,ad}]);
+  _altSebepKaydediyor=true;
+  const btn=document.getElementById('alt_sebep_ekle_btn'); const _ac=btn?btnBekle(btn,'Ekleniyor...'):()=>{};
+  try{ await sbSetSetting(ALT_SEBEP_AYAR,liste); }
+  catch(e){ toast('Kaydedilemedi: '+((e&&e.message)||e),'err'); return; }
+  finally{ _altSebepKaydediyor=false; _ac(); }
+  if(!DB.meta) DB.meta={}; DB.meta[ALT_SEBEP_AYAR]=liste;
+  logAction('define','Değişim sebebi eklendi: '+ad);
+  const sel=document.getElementById('alt_reason'); if(sel){ sel.outerHTML=altSebepSelectHtml(k); }
+  altSebepSilSatiriGuncelle();
+  const kutu=document.getElementById('alt_sebep_yeni'); if(kutu) kutu.style.display='none';
+  toast('"'+ad+'" sebebi eklendi ve seçildi');
+}
+async function altSebepSil(k){
+  if(!isAdmin()){ toast('Bu işlem için yetkiniz yok','err'); return; }
+  const oz=altSebepOzel().find(x=>x.k===k); if(!oz) return;
+  if(altSebepKullanim(k)){ toast('Bu sebep kullanımda - silinemez','err'); return; }
+  if(!confirm('"'+oz.ad+'" sebebi listeden silinsin mi?')) return;
+  const liste=altSebepOzel().filter(x=>x.k!==k).map(x=>({k:x.k,ad:x.ad}));
+  try{ await sbSetSetting(ALT_SEBEP_AYAR,liste); }catch(e){ toast('Silinemedi: '+((e&&e.message)||e),'err'); return; }
+  if(!DB.meta) DB.meta={}; DB.meta[ALT_SEBEP_AYAR]=liste;
+  logAction('define','Değişim sebebi silindi: '+oz.ad);
+  const sel=document.getElementById('alt_reason'); if(sel){ sel.outerHTML=altSebepSelectHtml('tedarik'); }
+  altSebepSilSatiriGuncelle();
+  toast('"'+oz.ad+'" sebebi silindi');
+}
 function specAlts(specId){ return (DB.proje.alternatives||[]).filter(a=>a.specId===specId); }
 function buildAltCardHtml(a, specId){
   const sc=altStatusColor(a.status);
@@ -31385,7 +31456,6 @@ function openAltModal(specId, altId){
   // duzenlemede kopyalar degil kutuphanedeki GUNCEL degerler on-dolgu yapilir; boylece
   // Kaydet'e basmak alt kaydindaki bayat kopyalari da kendiliginden tazeler (kendi kendini onarim)
   if(ex){ const la=altLive(ex); _altMat={id:ex.matId||null,name:la.name,code:la.code,brand:la.brand,unit:la.unit,img:la.img,standart:la.standart,weight:la.weight,tags:la.tags}; }
-  const reasons=[['tedarik','Tedarik Sorunu'],['uretim','Üretim Durdu'],['temin','Uzun Temin Süresi'],['teknik','Teknik Sebep']];
   const statuses=[['oneri','Öneri'],['onaylandi','Onaylandı'],['kullanımda','Kullanımda'],['reddedildi','Reddedildi']];
   const curReason=ex?ex.reason:'tedarik'; const curStatus=ex?ex.status:'oneri';
   const matInfo=_altMat?esc([_altMat.code,_altMat.brand,_altMat.unit].filter(Boolean).join(' · ')):'Malzeme kütüphanesinden seçin';
@@ -31397,7 +31467,19 @@ function openAltModal(specId, altId){
         <div id="alt_mat_info" class="lib-match ${_altMat?'match-found':'match-new'}" style="margin-top:5px">${matInfo}</div>
       </div>
       <div class="frow"><label>Değişim Sebebi</label>
-        <select id="alt_reason">${reasons.map(([v,l])=>`<option value="${v}"${curReason===v?' selected':''}>${l}</option>`).join('')}</select>
+        ${altSebepSelectHtml(curReason)}
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px">
+          <button type="button" class="btn btn-ghost" style="padding:4px 10px;font-size:12px" onclick="altSebepYeniAc()">+ Yeni sebep</button>
+          <span id="alt_sebep_sil" style="display:none"></span>
+        </div>
+        <div id="alt_sebep_yeni" style="display:none;margin-top:8px">
+          <div style="display:flex;gap:8px;align-items:center">
+            <input id="alt_sebep_ad" maxlength="60" placeholder="Yeni sebep adı (örn. Fiyat Artışı, Stok Yok)…" onkeydown="if(event.key==='Enter'){event.preventDefault();altSebepEkle();}">
+            <button type="button" class="btn btn-add" id="alt_sebep_ekle_btn" style="flex:0 0 auto" onclick="altSebepEkle()">Ekle</button>
+            <button type="button" class="btn btn-ghost" style="flex:0 0 auto" onclick="altSebepYeniAc()">Vazgeç</button>
+          </div>
+          <div class="t-meta" style="margin-top:4px">Eklenen sebep herkesin listesine girer ve hemen seçilir.</div>
+        </div>
       </div>
       <div class="frow"><label>Not / Açıklama</label>
         <textarea id="alt_note" placeholder="Teknik not, gerekçe, öneri detayı…" style="min-height:70px">${ex?esc(ex.note||''):''}</textarea>
@@ -31413,6 +31495,7 @@ function openAltModal(specId, altId){
     </div>
   </div></div>`;
   document.body.insertAdjacentHTML('beforeend',html);
+  altSebepSilSatiriGuncelle();
 }
 function acAlt(){ const el=document.getElementById('alt_mat_input'); el.value=''; el.focus();
   acOpen(el, matLibSrc(), (it,isNew)=>{
@@ -32143,7 +32226,20 @@ function matKey(code,name){ const c=_kimlikTemiz(code); return c?('c:'+c):('n:'+
 // tedarikci katalog farki, birlestirmeden kalan eski kod). Teknik ozellikler tek kayitta durur;
 // mt.altCodes o kayda isaret eden ek kodlardir. Bir kod sistemde yalnizca TEK urune ait olabilir.
 function matAllCodes(m){ return [m.code,...(m.altCodes||[])].map(c=>String(c==null?'':c).trim()).filter(Boolean); }
+/* Kod/ad anahtari -> ILK urun ve es kod -> ILK urun (17 Ara). Cizim onbellegi acikken
+   findMaterial buradan okur: eskiden her cagri tum kutuphanenin anahtarini yeniden
+   hesapliyordu (matKey = iki dize temizligi x urun sayisi), siparis satiri basina bir kez. */
+function _matKeyDizinKur(){
+  const key=new Map(), alt=new Map();
+  (DB.proje.materials||[]).forEach(m=>{
+    const k=matKey(m.code,m.name); if(!key.has(k)) key.set(k,m);
+    (m.altCodes||[]).forEach(x=>{ const c=_kimlikTemiz(x); if(c&&!alt.has(c)) alt.set(c,m); });
+  });
+  return {key,alt};
+}
 function findMaterial(code,name){ const k=matKey(code,name);
+  const ix=hesapDizin('matByKey',DB.proje.materials||[],_matKeyDizinKur);
+  if(ix){ let mt=ix.key.get(k); if(!mt&&code&&String(code).trim()) mt=ix.alt.get(_kimlikTemiz(code)); return mt; }
   let mt=(DB.proje.materials||[]).find(m=>matKey(m.code,m.name)===k);
   // varyant kodu eslesmesi de bosluga duyarsiz olmali (bkz. matKey / _kimlikTemiz)
   if(!mt && code && String(code).trim()){ const c=_kimlikTemiz(code);
@@ -32160,6 +32256,17 @@ function findMaterialLoose(code,name){
 function getMaterial(id){
   const ix=hesapDizin('matById',DB.proje.materials||[],()=>new Map((DB.proje.materials||[]).map(m=>[m.id,m])));
   return ix?ix.get(id):(DB.proje.materials||[]).find(m=>m.id===id); }
+/* Kimlikle sartname kalemi / alternatif kaydi (17 Ara): getMaterial ile ayni desen - cizim
+   onbellegi acikken Map (ilk eslesen kazanir, find ile ayni), kapaliyken dogrudan tarama.
+   Siparis satiri cozumu (lineAlimMaterial), montaj satiri (raporMontajMaterial) ve alternatif
+   kullanimi (materialAltUsage) satir basina specs.find cagiriyordu. */
+function _idDizinKur(dizi){ const m=new Map(); (dizi||[]).forEach(x=>{ if(x&&!m.has(x.id)) m.set(x.id,x); }); return m; }
+function specById(id){ if(!id) return null;
+  const ix=hesapDizin('specById',DB.proje.specs||[],()=>_idDizinKur(DB.proje.specs));
+  return (ix?ix.get(id):(DB.proje.specs||[]).find(x=>x.id===id))||null; }
+function altById(id){ if(!id) return null;
+  const ix=hesapDizin('altById',DB.proje.alternatives||[],()=>_idDizinKur(DB.proje.alternatives));
+  return (ix?ix.get(id):(DB.proje.alternatives||[]).find(x=>x.id===id))||null; }
 function ensureMaterial(o){ // {code,name,unit,cat,brand,note,standart,weight,tags,proje,img} -> mevcut varsa dondur, yoksa olustur
   let mt=findMaterial(o.code,o.name);
   if(mt){
@@ -32207,8 +32314,8 @@ function materialAltUsage(matId){
   const out=[];
   (DB.proje.alternatives||[]).forEach(a=>{
     const am=altMaterial(a); if(!am||am.id!==matId) return;
-    const sp=(DB.proje.specs||[]).find(s=>s.id===a.specId&&!s.is_deleted);
-    if(sp) out.push({alt:a,sp});
+    const sp=specById(a.specId);
+    if(sp&&!sp.is_deleted) out.push({alt:a,sp});
   });
   return out;
 }
@@ -32226,21 +32333,21 @@ function materialAltUsage(matId){
 function lineAlimMaterial(l){
   if(!l) return null;
   if(l.altId){
-    const a=(DB.proje.alternatives||[]).find(x=>x.id===l.altId);
+    const a=altById(l.altId);
     return (a?altMaterial(a):null)||findMaterial(l.code,l.ad)||null;
   }
-  const sp=l.specId?(DB.proje.specs||[]).find(x=>x.id===l.specId):null;
+  const sp=specById(l.specId);
   return (sp?specMaterial(sp):null)||findMaterial(l.code,l.ad)||null;
 }
 // Saha raporu satirinin urunu - ayni kural (e.matId dogrudan baglantidir, alternatiften sonra gelir)
 function raporMontajMaterial(e){
   if(!e) return null;
   if(e.altId){
-    const a=(DB.proje.alternatives||[]).find(x=>x.id===e.altId);
+    const a=altById(e.altId);
     const am=a?altMaterial(a):null; if(am) return am;
   }
   if(e.matId){ const m=getMaterial(e.matId); if(m) return m; }
-  const sp=e.specId?(DB.proje.specs||[]).find(x=>x.id===e.specId):null;
+  const sp=specById(e.specId);
   return sp?specMaterial(sp):null;
 }
 // Kullanim filtresi ve rozetler icin: kac kalemin alternatifi (0 = alternatif olarak kullanilmiyor)
@@ -32263,9 +32370,15 @@ function specImgsOf(sp){ const mt=specMaterial(sp); return [specImgOf(sp),mt&&mt
    kutu eklemek, kullanicinin okurken degisen bir ekran gormesi demekti. */
 async function openMatDetail(matId){
   await faturaYukle();
-  // hata sessizce yutulmasin: karti engelleyen veri sorunu varsa kullanici gorsun
+  /* Kunye CIZIM ONBELLEGI ACIKKEN kurulur (17 Ara): disinda hesapDizin null doner ve
+     getMaterial / findMaterial / materialUsage / siparis satiri cozumu (lineAlimMaterial)
+     her cagrida tum diziyi tarar - binlerce siparis satiri x binlerce urun, tiklamadan
+     cekmecenin acilmasina kadar saniyeler. Kurulum es zamanli ve salt okunurdur; await
+     yok, bayat dizin okunmaz. Hata sessizce yutulmasin: kullanici gorsun. */
+  hesapOnbellekAc();
   try{ _openMatDetail(matId); }
   catch(err){ console.error('openMatDetail',err); toast('Künye açılamadı: '+((err&&err.message)||err),'err'); }
+  finally{ hesapOnbellekKapat(); }
 }
 /* KUNYE PARCALARI: kunyenin tum hesabi ve bolumleri TEK YERDE uretilir. Kunye cekmecesi
    hepsini, Detay Sayfasi'nin "Kullanim Ozeti" bir kismini (kutular, sartname yuzdeleri,
@@ -34481,9 +34594,11 @@ let _mdpMontajAcik=false;
    faturaYukle aninda doner. */
 async function openMatDetailPage(matId){
   await faturaYukle();
-  // hata sessizce yutulmasin (openMatDetail ile ayni desen)
+  // hata sessizce yutulmasin; onbellek penceresi de openMatDetail ile ayni desen
+  hesapOnbellekAc();
   try{ _openMatDetailPage(matId); }
   catch(err){ console.error('openMatDetailPage',err); toast('Detay sayfası açılamadı: '+((err&&err.message)||err),'err'); }
+  finally{ hesapOnbellekKapat(); }
 }
 function _openMatDetailPage(matId){
   const m=getMaterial(matId);
@@ -64167,7 +64282,11 @@ function matFaturaDurumu(matId){
   const k='mat:'+matId;
   /* Kunye kutusu URUNUN GENEL durumunu gosterir (tum firmalar) - ama FAZLA,
      firma bazinda belirlenir: bir firmadan fazla faturalanmis mal, baska
-     firmadan bol alim yapildigi icin "tamam" gorunmemeli. */
+     firmadan bol alim yapildigi icin "tamam" gorunmemeli.
+     Liste firma basina tum siparisleri cozer; cizim onbellegi acikken (kunye,
+     cizim) pencere basina bir kez kurulup anahtarla okunur (17 Ara). */
+  const ix=hesapDizin('fatUrunGenel',DB.proje.orders||[],()=>new Map(fatUrunListesiGenel('').map(u=>[u.key,u])));
+  if(ix) return ix.get(k)||null;
   return fatUrunListesiGenel('').find(u=>u.key===k)||null;
 }
 /* Kunyedeki "Faturalanan" sayisinin ARKASINDAKI BELGELER. Sayiyi gormek yetmiyordu:
