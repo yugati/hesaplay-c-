@@ -3678,6 +3678,24 @@ td.dup-hl{background:#f0a02016;box-shadow:inset 0 0 0 1px #f0a02045;color:var(--
 .mini-btn:disabled:hover{color:var(--mute);border-color:var(--line)}
 .arac-not{padding:11px 16px;font-size:11px;line-height:1.55;color:var(--dim);background:var(--panel2);border-top:1px solid var(--line)}
 .arac-not b{color:var(--mute)}
+/* tutanak cikti formati (format motoru): sutun listesi + ustte olcekli baslik seridi */
+.tfm-oniz{display:flex;gap:1px;margin:12px 16px 4px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--line)}
+.tfm-oniz>div{min-width:0;background:var(--panel2);padding:6px 4px;text-align:center;overflow:hidden}
+.tfm-oniz b{display:block;font-size:9px;font-weight:700;color:var(--ink);letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tfm-oniz i{display:block;font-style:normal;font-size:8px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tfm-oniz-bos{flex:1;font-size:11px;color:var(--warning);padding:8px}
+.tfm-ozet{padding:0 16px 10px;font-size:10.5px;color:var(--dim)}
+.tfm-satir .arac-ad{min-width:170px;flex:1.2}
+.tfm-tip{display:inline-block;font-style:normal;font-size:9px;padding:1px 6px;border-radius:5px;margin-left:4px;vertical-align:middle;background:var(--panel2);border:1px solid var(--line);color:var(--mute)}
+.tfm-tip.giris{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 40%,transparent)}
+.tfm-tip.kaynak{color:var(--violet);border-color:color-mix(in srgb,var(--violet) 40%,transparent)}
+.tfm-alan{display:flex;flex-direction:column;gap:2px;flex:0 0 150px}
+.tfm-alan.dar{flex:0 0 96px;flex-direction:row;align-items:flex-end;gap:4px}
+.tfm-alan.dar input{width:58px}
+.tfm-alan label{font-size:9px;text-transform:uppercase;letter-spacing:.4px;color:var(--dim)}
+.tfm-alan>span{font-size:10px;color:var(--dim);white-space:nowrap;padding-bottom:5px}
+.tfm-satir.kapali .tfm-alan{opacity:.55}
+@media (max-width:640px){ .tfm-alan{flex:1 1 45%} .tfm-alan.dar{flex:1 1 100%} }
 /* bakim araclari: dokunulabilir buyuklukte kutucuklar - telefonda ust cubuktan
    gizlenen dugmelerin tek erisim noktasi bu kart */
 .arac-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;padding:14px 16px}
@@ -10190,7 +10208,7 @@ function openAraclar(){
   _INV=null; _TOPM=null; _TOPG=null; _TOPA=null;
   SEARCH=""; render();
 }
-function closeAraclar(){ PARAC=false; _BRM=null; render(); }
+function closeAraclar(){ PARAC=false; _BRM=null; _TFM=null; render(); }
 
 /* ── EGLENCE: menunun en altinda, Araclar'in altinda - is disi magazinsel
    takilma yeri. Simdilik bos kabuk; icerik sonradan bu sayfaya eklenecek.
@@ -10224,6 +10242,7 @@ function renderAraclarPage(){
     <div class="sel-bc"><button onclick="closeAraclar()">${icoArr('left')} Geri Dön</button></div>
     <div class="sel-head"><h2>Araçlar</h2><p>Kişisel görünüm tercihleri ve bakım işlemleri. Pano ayarları yalnızca sizin kullanıcınızı etkiler; Birim Sözlüğü ise herkes için ortaktır.</p></div>
     ${aracPanoKart()}
+    ${aracTutFormatKart()}
     ${aracBirimKart()}
     ${aracBakimKart()}
   </div>`;
@@ -10583,6 +10602,127 @@ async function brmKaydet(){
   if(!DB.meta) DB.meta={}; DB.meta[BRM_AYAR]=liste; birimSozlukSifirla(); _BRM=null;
   logAction('define','Birim sözlüğü güncellendi: '+liste.length+' birim');
   toast('Birim sözlüğü kaydedildi'); brmCiz();
+}
+
+/* ── ARAC: TUTANAK CIKTI FORMATI (format motoru) ───────────────────────────
+   Katalog ve okuyucular tutanak bolumunde (TUT_KOLON_KATALOG, tutFormatKolonlar,
+   tutFormatAcik, tutKolonDeger). Burasi yalnizca KART: sutunlar bir tamponda
+   (_TFM) duzenlenir, Kaydet ile app_settings'e (birime ozel) yazilir. Kaydedilince
+   hem cikti hem tutanak formundaki giris kutulari yeni duzene gecer; eski
+   tutanaklar da bundan sonra bu duzenle basilir - veri degismez. */
+let _TFM=null;        // {kolonlar:[{...katalog, acik, w, tr, ru}], kirli}
+let _TFM_ONIZ=null;   // Ornek Yazdir: kaydedilmemis tampon ciktiya bu kopruyle gider
+function tfmYetki(){ return isAdmin()||canEdit('rapor'); }
+function tfmTampon(){ if(!_TFM) _TFM={kolonlar:tutFormatKolonlar().map(c=>({...c})),kirli:false}; return _TFM; }
+function tfmTipEtiket(t){ return t==='sabit'?'Otomatik':t==='kaynak'?'Kütüphaneden':'Girilir'; }
+function tfmOnizHtml(K){
+  const acik=K.filter(c=>c.acik), top=acik.reduce((s,c)=>s+(Number(c.w)||0),0)||1;
+  return acik.length
+    ? acik.map(c=>`<div style="flex:${(Number(c.w)||0)/top} 1 0" title="${esc(c.tr)} · %${Math.round((Number(c.w)||0)/top*100)}"><b>${esc(c.tr)}</b><i>${esc(c.ru)}</i></div>`).join('')
+    : '<div class="tfm-oniz-bos">Açık sütun yok - varsayılan format basılır</div>';
+}
+function aracTutFormatKart(){
+  const edit=tfmYetki(), b=tfmTampon(), K=b.kolonlar, dis=edit?'':' disabled';
+  const acik=K.filter(c=>c.acik), top=acik.reduce((s,c)=>s+(Number(c.w)||0),0)||1;
+  const satir=(c,i)=>`<div class="arac-satir tfm-satir${c.acik?'':' kapali'}">
+      <span class="arac-sira">${i+1}</span>
+      <div class="arac-ad"><b>${esc(c.tr)}</b><span>${esc(c.not||'')}<em class="tfm-tip ${c.tip}">${tfmTipEtiket(c.tip)}</em></span></div>
+      <div class="tfm-alan"><label>Başlık TR</label><input class="brm-in" value="${esc(c.tr)}" maxlength="60" oninput="tfmSet(${i},'tr',this.value)"${dis}></div>
+      <div class="tfm-alan"><label>Başlık RU</label><input class="brm-in" value="${esc(c.ru)}" maxlength="60" oninput="tfmSet(${i},'ru',this.value)"${dis}></div>
+      <div class="tfm-alan dar"><label>Genişlik</label><input class="brm-in num" type="number" min="1" max="100" step="0.5" value="${c.w}" oninput="tfmSet(${i},'w',this.value)"${dis}><span id="tfmYuzde${i}">${c.acik?'≈ %'+Math.round((Number(c.w)||0)/top*100):'-'}</span></div>
+      <div class="arac-tus">
+        <button class="pw-btn${c.acik?' on':' kapali'}" title="${c.acik?'Çıktıdan kaldır':'Çıktıya ekle'}" onclick="tfmAcKapa(${i})"${dis}>${c.acik?'Basılır':'Gizli'}</button>
+        <button class="mini-btn" title="Yukarı taşı" ${i===0||!edit?'disabled':''} onclick="tfmTasi(${i},-1)">${icoArr('up')}</button>
+        <button class="mini-btn" title="Aşağı taşı" ${i===K.length-1||!edit?'disabled':''} onclick="tfmTasi(${i},1)">${icoArr('down')}</button>
+      </div>
+    </div>`;
+  const kayitli=!!tutFormatKayitli();
+  return `<div class="arac-kart" id="aracTfmKart">
+    <div class="arac-kart-bas">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/></svg>
+      <div><b>Tutanak Çıktı Formatı</b><span>Yazdırılan malzeme tablosunun sütunları: hangileri basılır, sırası, genişliği ve TR / RU başlığı. Açılan giriş sütunları tutanak formunda da kutu açar. Bu birimin tüm kullanıcıları için ORTAK.</span></div>
+      <div class="brm-tus">
+        <button class="pano-btn" onclick="tfmOnizle()" title="Kaydetmeden, şu anki düzenle örnek bir tutanak basar">Örnek Yazdır</button>
+        ${edit?`<button class="pano-btn" onclick="tfmVarsayilan()">Varsayılana Dön</button><button class="btn btn-add" id="tfmKaydetBtn" style="padding:6px 14px" onclick="tfmKaydet()"${b.kirli?'':' disabled'}>Kaydet</button>`:''}
+      </div>
+    </div>
+    <div class="tfm-oniz" id="tfmOniz">${tfmOnizHtml(K)}</div>
+    <div class="tfm-ozet" id="tfmOzet">${acik.length} sütun basılır · ${K.length-acik.length} gizli${kayitli?'':' · kayıtlı format yok, varsayılan düzen gösteriliyor'}${b.kirli?' · <b style="color:var(--warning)">kaydedilmemiş değişiklik var</b>':''}</div>
+    <div class="arac-liste">${K.map(satir).join('')}</div>
+    <div class="arac-not">Genişlikler oran olarak girilir, basarken toplam %100'e ölçeklenir. <b>Girilir</b> sütunlar satır başına yazılır; kapatınca kutu formdan kalkar ama kayıtlı değer silinmez, yeniden açınca basılır. <b>Kütüphaneden</b> sütunlar satır kütüphaneden seçildiyse oradan okunur, elle yazılan satırda boş kalır. Çok sayıda dar sütun satırları yükseltir; sayfa taşmasını <b>Örnek Yazdır</b> ile kaydetmeden görebilirsiniz.</div>
+  </div>`;
+}
+function tfmCiz(){ const k=document.getElementById('aracTfmKart'); if(k) k.outerHTML=aracTutFormatKart(); }
+function tfmKirli(){ const b=tfmTampon(); b.kirli=true; const btn=document.getElementById('tfmKaydetBtn'); if(btn) btn.disabled=false; }
+// yazarken odak kacmasin: satirlar yeniden cizilmez, yalniz ust serit ve yuzdeler guncellenir
+function tfmOnizGuncelle(){
+  const b=tfmTampon(), K=b.kolonlar, o=document.getElementById('tfmOniz'); if(o) o.innerHTML=tfmOnizHtml(K);
+  const acik=K.filter(c=>c.acik), top=acik.reduce((s,c)=>s+(Number(c.w)||0),0)||1;
+  K.forEach((c,i)=>{ const y=document.getElementById('tfmYuzde'+i); if(y) y.textContent=c.acik?'≈ %'+Math.round((Number(c.w)||0)/top*100):'-'; });
+}
+function tfmSet(i,alan,v){
+  const c=tfmTampon().kolonlar[i]; if(!c) return;
+  if(alan==='w'){ const n=Number(String(v).replace(',','.')); if(!(n>0)) return; c.w=Math.min(100,n); }
+  else c[alan]=String(v);
+  tfmKirli(); tfmOnizGuncelle();
+}
+function tfmAcKapa(i){ const c=tfmTampon().kolonlar[i]; if(!c) return; c.acik=!c.acik; tfmKirli(); tfmCiz(); }
+function tfmTasi(i,d){ const K=tfmTampon().kolonlar, j=i+d; if(j<0||j>=K.length) return; [K[i],K[j]]=[K[j],K[i]]; tfmKirli(); tfmCiz(); }
+function tfmVarsayilan(){
+  if(!confirm('Çıktı formatı varsayılan düzene döndürülsün mü? (Kaydet ile kesinleşir)')) return;
+  _TFM={kolonlar:tutFormatKolonlar(null).map(c=>({...c})),kirli:true}; tfmCiz();
+}
+/* ORNEK YAZDIR: kaydedilmemis tampon _TFM_ONIZ koprusuyle ciktiya verilir. Satirlar
+   varsa proje kutuphanesinin ilk uc urunu (fotograf, resmi ad, kaynak sutunlari dolsun),
+   yoksa uydurma uc satir; yeni giris alanlari ornek degerlerle doldurulur ki acilan
+   her sutunda bir sey gorunsun. */
+function tfmOnizle(){
+  const b=tfmTampon();
+  const mats=(typeof tutNormProje==='function'?((DB.proje&&DB.proje.materials)||[]).filter(m=>!m.is_deleted).slice(0,3).map(tutNormProje):[]);
+  const orn=[['ORN-001','Örnek malzeme 1','Marka A','adet','12','Beyaz','10x80','0,45','LOT-2401','Yeni'],
+             ['ORN-002','Örnek malzeme 2','Marka B','m','150','Siyah','3x2,5 mm²','0,12','LOT-2402','Yeni'],
+             ['ORN-003','Örnek malzeme 3','Marka C','paket','4','Gri','100x100','1,8','LOT-2403','Kullanılmış']];
+  const lines=orn.map((o,i)=>{ const m=mats[i];
+    return {id:'oniz'+i, matId:m?m.id:'', matSrc:m?m.src:'', code:m?m.kod:o[0], ad:m?m.ad:o[1], marka:(m&&m.marka)||o[2],
+      birim:(m&&m.birim)||o[3], qty:o[4], barkod:'869'+String(1000000000+i*7), sirketKodu:'ŞK-'+(100+i),
+      renk:(m&&m.renk)||o[5], olcu:o[6], agirlik:o[7], lot:o[8], durum:o[9], not:'Örnek satır açıklaması'}; });
+  const ben=(typeof CURRENT_USER!=='undefined'&&CURRENT_USER&&(CURRENT_USER.ad||CURRENT_USER.username))||'Ad Soyad';
+  const t={id:'oniz', no:'ÖRNEK-TNK-0001', tarih:Date.now(),
+    eden:{firma:'TESLİM EDEN FİRMA', ad:ben, gorev:'Görev'}, alan:{firma:'TESLİM ALAN FİRMA', ad:'Ad Soyad', gorev:'Görev'},
+    aciklama:'Bu çıktı Araçlar > Tutanak Çıktı Formatı için örnektir - kaydedilmiş bir tutanak değildir.', lines};
+  const w=window.open('','_blank');
+  if(!w){ toast('Çıktı penceresi engellendi - tarayıcının açılır pencere iznini verin','err'); return; }
+  _TFM_ONIZ={kolonlar:b.kolonlar};
+  try{ w.document.write(tutanakPrintHtml(t)); w.document.close(); }
+  catch(e){ console.error(e); toast('Örnek çıktı üretilemedi: '+((e&&e.message)||e),'err'); }
+  finally{ _TFM_ONIZ=null; }
+  try{ w.focus(); }catch(e){}
+}
+let _tfmKaydediyor=false;
+async function tfmKaydet(){
+  if(!tfmYetki()){ toast('Bu işlem için yetkiniz yok','err'); return; }
+  if(_tfmKaydediyor) return;
+  const b=tfmTampon();
+  const kolonlar=b.kolonlar.map(c=>({k:c.k, acik:!!c.acik, w:Math.round((Number(c.w)||0)*10)/10, tr:String(c.tr||'').trim(), ru:String(c.ru||'').trim()}));
+  const acik=kolonlar.filter(c=>c.acik);
+  if(!acik.length){ toast('En az bir sütun basılmalı','err'); return; }
+  for(const c of acik){
+    if(!(c.w>0)){ toast('"'+(c.tr||c.k)+'" sütununun genişliği 0 olamaz','err'); return; }
+    if(!c.tr){ toast('"'+c.k+'" sütununun Türkçe başlığı boş','err'); return; }
+  }
+  if(!acik.some(c=>c.k==='ad'||c.k==='code')&&!confirm('Ne malzeme adı ne ürün kodu basılıyor - tutanaktaki satırlar tanınamaz. Yine de kaydedilsin mi?')) return;
+  const fmt={v:1, kolonlar};
+  _tfmKaydediyor=true;
+  const btn=document.getElementById('tfmKaydetBtn'); const _ac=btn?btnBekle(btn,'Kaydediliyor...'):()=>{};
+  try{ await sbSetSetting(TUT_FMT_AYAR,fmt); }
+  catch(e){ toast('Kaydedilemedi: '+((e&&e.message)||e),'err'); return; }
+  finally{ _tfmKaydediyor=false; _ac(); }
+  if(!DB.meta) DB.meta={}; DB.meta[TUT_FMT_AYAR]=fmt; _TFM=null;
+  logAction('define','Tutanak çıktı formatı güncellendi: '+acik.map(c=>c.tr).join(', '));
+  toast('Tutanak çıktı formatı kaydedildi - bundan sonraki yazdırmalar bu düzeni kullanır');
+  tfmCiz();
+  // tutanak formu acikken (baska sekme / ayni oturum) kutular da yeni duzene gecsin
+  if(typeof PTUT!=='undefined'&&PTUT&&typeof _TUT!=='undefined'&&_TUT) render();
 }
 /* ══════════════════════════════════════════════════════════════════════════
    GUNLUK ISLER - TAKVIMLI GOREV TAKIBI  (giris panosu, sag ust hucre)
@@ -50269,6 +50409,87 @@ function tutKodIpucu(t){
   if(tutKodOnek(t)) return 'Kesinleştirince bu kod verilir; taslak olarak kaydederken kod verilmez, o ana kadar değişebilir';
   return '<span style="color:var(--amber)">Teslim Eden firması Şirketler listesine bağlı olmadığı için kod üretilemiyor</span>';
 }
+/* ═══ TUTANAK FORMAT MOTORU ═══════════════════════════════════════════════════
+   Ciktidaki malzeme tablosunun sutunlari sabit degil: Araclar > Tutanak Cikti
+   Formati kartinda hangi sutunun basilacagi, sirasi, genisligi ve TR / RU basligi
+   secilir. Ayar app_settings > 'tutanak_format' (DB.meta.tutanak_format) icinde
+   {v:1, kolonlar:[{k,acik,w,tr,ru}]} olarak durur - birime ozel, tutanaklarla ayni
+   kapsam. Katalogda (TUT_KOLON_KATALOG) uc tur sutun var:
+     sabit  : sira ve gorsel - satira girilmez, uretilir
+     giris  : tutanak formunda satir basina yazilan alanlar; ACIK olanlar formda kutu
+              acar, kapali olanin degeri satirda durur (veri silinmez, yeniden acilinca basilir)
+     kaynak : satir kutuphaneden secildiyse oradan okunur (resmi ad, piyasa adi, ek bilgi...)
+   Kayitli format katalogla BIRLESTIRILIR: katalogda yeni sutun cikarsa kapali olarak
+   sona eklenir, katalogdan kalkan anahtar atlanir. Hic acik sutun kalmazsa varsayilan
+   basilir. Genislikler basarken %100'e olceklenir - kullanici orani girer, toplami degil.
+   Onizleme betigi (dev/tutanak-onizleme.mjs) bu sabit ve fonksiyonlari da okur. */
+const TUT_FMT_AYAR='tutanak_format';
+const TUT_KOLON_KATALOG=[
+  {k:'sira',      tr:'SIRA',                    ru:'№',                             w:4,   tip:'sabit', cls:'c sr',  acik:true,  not:'Satır numarası (takasta 1.1, 2.1 gibi bölümlü)'},
+  {k:'gorsel',    tr:'GÖRSEL',                  ru:'ФОТО',                          w:7.5, tip:'sabit', cls:'im',    acik:true,  not:'Satıra yapıştırılan ya da kütüphanedeki fotoğraf'},
+  {k:'code',      tr:'ÜRÜN KODU',               ru:'АРТИКУЛ',                       w:13,  tip:'giris', cls:'c',     acik:true,  ph:'ürün kodu', px:110},
+  {k:'ad',        tr:'MALZEME ADI VE ÖZELLİĞİ', ru:'НАИМЕНОВАНИЕ И ХАРАКТЕРИСТИКА', w:32,  tip:'giris', cls:'nm',    acik:true,  ph:'malzeme adı ve özelliği', px:0, not:'Formda her zaman girilir'},
+  {k:'marka',     tr:'MARKA',                   ru:'БРЕНД',                         w:12,  tip:'giris', cls:'c',     acik:true,  ph:'marka', px:110},
+  {k:'barkod',    tr:'BARKOD / SERİ NO',        ru:'ШТРИХ-КОД / СЕР. №',            w:15,  tip:'giris', cls:'c',     acik:true,  ph:'barkod / seri no', px:120},
+  {k:'sirketKodu',tr:'ŞİRKET KODU',             ru:'КОД КОМПАНИИ',                  w:12,  tip:'giris', cls:'c',     acik:false, ph:'şirket kodu', px:100},
+  {k:'birim',     tr:'BİRİM',                   ru:'ЕД. ИЗМ.',                      w:9,   tip:'giris', cls:'c bir', acik:true,  px:118, not:'Birim Sözlüğü\'ndeki TR / RU yazımıyla basılır'},
+  {k:'qty',       tr:'MİKTAR',                  ru:'КОЛ-ВО',                        w:7.5, tip:'giris', cls:'r',     acik:true,  px:88, not:'Formda her zaman girilir; toplam satırı bundan hesaplanır'},
+  {k:'renk',      tr:'RENK',                    ru:'ЦВЕТ',                          w:8,   tip:'giris', cls:'c',     acik:false, ph:'renk', px:90, not:'Kütüphaneden seçilince oradaki renk gelir, elle değiştirilebilir'},
+  {k:'olcu',      tr:'ÖLÇÜ',                    ru:'РАЗМЕР',                        w:9,   tip:'giris', cls:'c',     acik:false, ph:'ölçü', px:90},
+  {k:'agirlik',   tr:'AĞIRLIK (kg)',            ru:'ВЕС (кг)',                      w:7,   tip:'giris', cls:'r',     acik:false, ph:'kg', px:80},
+  {k:'lot',       tr:'LOT / PARTİ NO',          ru:'ПАРТИЯ №',                      w:10,  tip:'giris', cls:'c',     acik:false, ph:'lot / parti', px:100},
+  {k:'durum',     tr:'DURUM',                   ru:'СОСТОЯНИЕ',                     w:9,   tip:'giris', cls:'c',     acik:false, ph:'yeni / kullanılmış', px:110},
+  {k:'not',       tr:'AÇIKLAMA',                ru:'ПРИМЕЧАНИЕ',                    w:14,  tip:'giris', cls:'nm',    acik:false, ph:'satır açıklaması', px:160},
+  {k:'resmiAd',   tr:'RESMİ AD',                ru:'ОФИЦ. НАИМЕНОВАНИЕ',            w:18,  tip:'kaynak',cls:'nm',    acik:false, not:'Proje kütüphanesindeki resmi ad parçaları (dil: ad)'},
+  {k:'piyasaAd',  tr:'PİYASA ADI',              ru:'ТОРГОВОЕ НАИМЕНОВАНИЕ',         w:14,  tip:'kaynak',cls:'nm',    acik:false, not:'Proje kütüphanesindeki piyasa adları'},
+  {k:'ek',        tr:'EK BİLGİ',                ru:'ДОП. СВЕДЕНИЯ',                 w:12,  tip:'kaynak',cls:'nm',    acik:false, not:'Proje: standart ve etiketler · Mobilizasyon: grup, renk, cins · Araç ve Gereç: grup, ölçü, madde'},
+  {k:'kaynak',    tr:'KÜTÜPHANE',               ru:'БИБЛИОТЕКА',                    w:8,   tip:'kaynak',cls:'c',     acik:false, not:'Satırın alındığı kütüphane: Proje / Mobilizasyon / Araç ve Gereç'}
+];
+function tutFormatKayitli(){ const f=(typeof DB!=='undefined'&&DB&&DB.meta)?DB.meta[TUT_FMT_AYAR]:null; return (f&&Array.isArray(f.kolonlar))?f:null; }
+/* Tam liste (acik + kapali), kayitli sirayla; katalog alanlari + kullanicinin degerleri.
+   f verilmezse kayitli ayar (yoksa katalog varsayilani), null verilirse katalog varsayilani. */
+function tutFormatKolonlar(f){
+  if(f===undefined) f=(typeof _TFM_ONIZ!=='undefined'&&_TFM_ONIZ)?_TFM_ONIZ:tutFormatKayitli();
+  const kat=new Map(TUT_KOLON_KATALOG.map(c=>[c.k,c]));
+  const out=[], gor=new Set();
+  ((f&&f.kolonlar)||[]).forEach(s=>{ const c=s&&kat.get(s.k); if(!c||gor.has(c.k)) return; gor.add(c.k);
+    const w=Number(s.w);
+    out.push({...c, acik:!!s.acik, w:(w>0&&w<=100)?w:c.w, tr:String(s.tr||'').trim()||c.tr, ru:String(s.ru||'').trim()||c.ru}); });
+  TUT_KOLON_KATALOG.forEach(c=>{ if(!gor.has(c.k)) out.push({...c, acik:f?false:c.acik}); });
+  return out;
+}
+// Basilacak sutunlar; wy = %100'e olceklenmis genislik. Hic acik sutun yoksa varsayilan.
+function tutFormatAcik(f){
+  let a=tutFormatKolonlar(f).filter(c=>c.acik);
+  if(!a.length) a=TUT_KOLON_KATALOG.filter(c=>c.acik).map(c=>({...c}));
+  const top=a.reduce((s,c)=>s+(Number(c.w)||0),0)||1;
+  return a.map(c=>({...c, wy:Math.round((Number(c.w)||0)/top*1000)/10}));
+}
+// Tutanak FORMUNDA kutu acilan sutunlar: acik 'giris' sutunlari + her zaman ad ve miktar
+function tutFormGirisKolonlari(){ return tutFormatKolonlar().filter(c=>c.tip==='giris'&&(c.acik||c.k==='ad'||c.k==='qty')); }
+// Proje kutuphanesindeki HAM kayit (resmi / piyasa adlari yalniz orada var)
+function tutKolonKaynakHam(l){
+  if(!l||!l.matId||(l.matSrc&&l.matSrc!=='proje')) return null;
+  if(typeof DB==='undefined'||!DB||!DB.proje) return null;
+  return (DB.proje.materials||[]).find(m=>m.id===l.matId)||null;
+}
+/* Bir satirin bir sutundaki METNI (gorsel haric - o rowHtml'de img olarak basilir).
+   Girilen alanlar satirdan, kaynak alanlar kutuphaneden okunur; renk satirda bos ise
+   kutuphanedeki renge duser. Onizleme betiginde olmayan yardimcilar typeof ile korunur. */
+function tutKolonDeger(l,k,sira){
+  const n=()=>(l&&l.matId&&typeof tutKaynakBul==='function')?tutKaynakBul(l.matSrc,l.matId):null;
+  switch(k){
+    case 'sira': return sira==null?'':String(sira);
+    case 'birim': return tutBirimYaz(l.birim);
+    case 'qty': return (l.qty!==''&&l.qty!=null)?fmtNum(String(l.qty).replace(',','.')):'';
+    case 'resmiAd': { const m=tutKolonKaynakHam(l); return (m&&typeof matResmi==='function')?matResmi(m).map(p=>(p.d?p.d+': ':'')+p.ad).join(' / '):''; }
+    case 'piyasaAd': { const m=tutKolonKaynakHam(l); return (m&&typeof matPiyasa==='function')?matPiyasa(m).map(p=>(p.d?p.d+': ':'')+p.ad).join(' / '):''; }
+    case 'ek': { const x=n(); return (x&&x.ek)?String(x.ek).split(' · ').filter(s=>!/\bbakiye$/.test(s)).join(' · '):''; }
+    case 'kaynak': { const x=n(); if(!x||!x.src) return ''; const t=(typeof tutKaynakTanim==='function')?tutKaynakTanim(x.src):null; return t?t.label:x.src; }
+    case 'renk': { if(String(l.renk||'').trim()) return String(l.renk); const x=n(); return (x&&x.renk)||''; }
+    default: return l[k]==null?'':String(l[k]);
+  }
+}
 function tutBlankLine(){ return {id:uid(),matId:'',matSrc:'',code:'',ad:'',marka:'',birim:'',qty:'',barkod:'',sirketKodu:''}; }
 /* SATIRIN FOTOGRAFI: kayitta yalnizca matId (+ yeni kayitlarda matSrc) durur, foto
    kutuphaneden okunur - tutanak kaydi kucuk kalir, kutuphanedeki foto degisirse cikti da
@@ -51026,6 +51247,7 @@ function tutFotoSil(liste,i){
 function tutLineRows(liste){
   liste=TUT_TABLO[liste]?liste:'lines';
   const ek=liste==='lines'?'':`,'${liste}'`;   // onchange cagrilarina eklenen tablo adi
+  const kolonlar=tutFormGirisKolonlari();
   return tutListe(liste).map((l,i)=>{
     const img=tutLineImg(l);
     return `<tr>
@@ -51038,13 +51260,14 @@ function tutLineRows(liste){
           :`<div class="tut-thumb-ph" onclick="tutFotoSec('${liste}',${i})"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15l-5-5L5 21M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><circle cx="9" cy="9" r="2"/></svg></div>`}
         ${l.foto?`<button type="button" class="tut-foto-sil" title="Özel fotoyu kaldır" onclick="event.stopPropagation();tutFotoSil('${liste}',${i})">&times;</button>`:''}
         <span class="tut-foto-ipucu">Ctrl+V</span></div></td>
-      <td style="width:110px"><input value="${esc(l.code||'')}" placeholder="ürün kodu" onchange="tutSetLine(${i},'code',this.value.trim()${ek})"></td>
-      <td><input value="${esc(l.ad||'')}" placeholder="malzeme adı ve özelliği" onchange="tutSetLine(${i},'ad',this.value.trim()${ek})"></td>
-      <td style="width:110px"><input value="${esc(l.marka||'')}" placeholder="marka" onchange="tutSetLine(${i},'marka',this.value.trim()${ek})"></td>
-      <td style="width:118px">${birimSecHtml(`tutBrm_${liste}_${i}`,l.birim||'',`oninput="tutSetLine(${i},'birim',this.value${ek})"`)}</td>
-      <td style="width:88px"><input class="num" value="${esc(l.qty==null?'':String(l.qty))}" placeholder="0" oninput="tutSetLine(${i},'qty',this.value${ek});tutUpdateTotals('${liste}')"></td>
-      <td style="width:120px"><input value="${esc(l.barkod||'')}" placeholder="barkod / seri no" onchange="tutSetLine(${i},'barkod',this.value.trim()${ek})"></td>
-      <td style="width:100px"><input value="${esc(l.sirketKodu||'')}" placeholder="şirket kodu" onchange="tutSetLine(${i},'sirketKodu',this.value.trim()${ek})"></td>
+      ${kolonlar.map(c=>{
+        // format motorunun actigi giris sutunlari (bkz. TUT_KOLON_KATALOG); birim ve miktar ozel kutu
+        if(c.k==='birim') return `<td style="width:118px">${birimSecHtml(`tutBrm_${liste}_${i}`,l.birim||'',`oninput="tutSetLine(${i},'birim',this.value${ek})"`)}</td>`;
+        if(c.k==='qty') return `<td style="width:88px"><input class="num" value="${esc(l.qty==null?'':String(l.qty))}" placeholder="0" oninput="tutSetLine(${i},'qty',this.value${ek});tutUpdateTotals('${liste}')"></td>`;
+        // renk: satirda bos ise kutuphanedeki renk ipucu olarak gorunur (ciktida da o basilir)
+        const ph=c.k==='renk'?(tutKolonDeger(l,'renk')||c.ph||''):(c.ph||'');
+        return `<td${c.px?` style="width:${c.px}px"`:''}><input value="${esc(l[c.k]==null?'':String(l[c.k]))}" placeholder="${esc(ph)}" onchange="tutSetLine(${i},'${c.k}',this.value.trim()${ek})"></td>`;
+      }).join('')}
       <td style="width:34px"><button class="mini-btn del" title="Satırı sil" onclick="tutRemoveLine(${i}${ek})">${icoTrash()}</button></td>
     </tr>`;
   }).join('');
@@ -51089,13 +51312,7 @@ function renderTutanakForm(){
       <div class="tut-lines-wrap"><table class="tut-lines"><thead><tr>
         <th>Sıra<span>№</span></th>
         <th>Görsel<span>ФОТО</span></th>
-        <th>Ürün Kodu<span>АРТИКУЛ</span></th>
-        <th>Malzeme Adı ve Özelliği<span>НАИМЕНОВАНИЕ И ХАРАКТЕРИСТИКА</span></th>
-        <th>Marka<span>БРЕНД</span></th>
-        <th>Birim<span>ЕД. ИЗМ.</span></th>
-        <th>Miktar<span>КОЛ-ВО</span></th>
-        <th>Barkod / Seri No<span>ШТРИХ-КОД / СЕР. №</span></th>
-        <th>Şirket Kodu<span>КОД КОМПАНИИ</span></th>
+        ${tutFormGirisKolonlari().map(c=>`<th>${esc(c.tr)}<span>${esc(c.ru)}</span></th>`).join('')}
         <th></th>
       </tr></thead><tbody id="${ids.body}">${tutLineRows(liste)}</tbody></table></div>
       <div class="tut-addrow">
@@ -51297,7 +51514,7 @@ function tutPickAdd(src,matId){
   const m=tutKaynakBul(src,matId); if(!m){ toast('Malzeme bulunamadı','err'); return; }
   // matSrc satirda saklanir: fotograf ve sonraki her cozumleme dogru kutuphaneye gider
   const line={ id:uid(), matId:m.id, matSrc:m.src, code:m.kod||'', ad:m.ad||'',
-    marka:m.marka||'', birim:m.birim||'', qty:'', barkod:'', sirketKodu:'' };
+    marka:m.marka||'', birim:m.birim||'', qty:'', barkod:'', sirketKodu:'', renk:m.renk||'' };
   // ilk tamamen bos satir varsa onu doldur, yoksa sona ekle
   const L=tutListe(_TUTPICKHEDEF);
   const bosIdx=L.findIndex(l=>!String(l.ad||'').trim()&&!String(l.code||'').trim()&&!String(l.qty||'').trim());
@@ -51634,17 +51851,11 @@ function tutPrintFoot(sayfa,toplam,basTr,basRu){
   return `<div class="ph-foot">${antetAltLogo()}<span>${esc(basTr||'MALZEME TESLİM TUTANAĞI')} &nbsp;/&nbsp; ${esc(basRu||'АКТ ПРИЁМА-ПЕРЕДАЧИ МАТЕРИАЛОВ')}
     &nbsp;&nbsp;&nbsp;&nbsp; Sayfa / Стр. ${sayfa} / ${toplam}</span></div>`;
 }
+// Sutunlar format motorundan (Araclar > Tutanak Cikti Formati); genislikler %100'e olcekli
 function tutPrintTableHead(){
-  return `<colgroup>
-      <col style="width:4%"><col style="width:7.5%"><col style="width:13%"><col style="width:32%">
-      <col style="width:12%"><col style="width:15%"><col style="width:9%"><col style="width:7.5%">
-    </colgroup>
-    <thead><tr>
-      <th>SIRA<i>№</i></th><th>GÖRSEL<i>ФОТО</i></th><th>ÜRÜN KODU<i>АРТИКУЛ</i></th>
-      <th>MALZEME ADI VE ÖZELLİĞİ<i>НАИМЕНОВАНИЕ И ХАРАКТЕРИСТИКА</i></th>
-      <th>MARKA<i>БРЕНД</i></th><th>BARKOD / SERİ NO<i>ШТРИХ-КОД / СЕР. №</i></th>
-      <th>BİRİM<i>ЕД. ИЗМ.</i></th><th>MİKTAR<i>КОЛ-ВО</i></th>
-    </tr></thead>`;
+  const K=tutFormatAcik();
+  return `<colgroup>${K.map(c=>`<col style="width:${c.wy}%">`).join('')}</colgroup>
+    <thead><tr>${K.map(c=>`<th>${esc(c.tr)}<i>${esc(c.ru)}</i></th>`).join('')}</tr></thead>`;
 }
 
 /* iadeMod: IADE TUTANAGI. Ayni sablon, ayni malzeme satirlari (kismi iade yok);
@@ -51734,28 +51945,27 @@ function tutanakPrintHtml(t,iadeMod){
   if(!chunks.length) chunks.push([]);
   // bolum basligindaki yon: sirket icinde iki taraf ayni firma - calisan adi ayirt eder
   const yonTr=(no)=>{ const a=esc((ic?edenAd:edenFirma)||'1. Taraf'), b=esc((ic?alanAd:alanFirma)||'2. Taraf'); return no===1?a+' → '+b:b+' → '+a; };
-  const secHtml=no=>`<tr class="sec s${no}"><td colspan="8">${no===1
+  /* Sutunlar format motorundan: bolum basligi tum sutunlara yayilir; toplam satiri
+     sol blok + kalem sayisi + sag blok (miktar) olarak kurulur, 4'ten az sutunda tek hucre. */
+  const KOL=tutFormatAcik(), NK=KOL.length;
+  const totSatir=(kalemEt,kalem,miktarEt,miktar)=>NK>=4
+    ?`<tr class="tot">
+        <td colspan="${NK-3}" style="text-align:right">${kalemEt}</td>
+        <td class="c">${fmtNum(kalem)}</td>
+        <td colspan="2" style="text-align:right">${miktarEt}: &nbsp;<b style="white-space:nowrap">${fmtNum(miktar)}</b></td>
+      </tr>`
+    :`<tr class="tot"><td colspan="${NK}" style="text-align:right">${kalemEt}: ${fmtNum(kalem)} &nbsp;·&nbsp; ${miktarEt}: <b style="white-space:nowrap">${fmtNum(miktar)}</b></td></tr>`;
+  const secHtml=no=>`<tr class="sec s${no}"><td colspan="${NK}">${no===1
       ?'1. VERİLEN MALZEME<i>ПЕРЕДАННЫЕ МАТЕРИАЛЫ</i>'
       :'2. KARŞILIĞINDA ALINAN MALZEME<i>ПОЛУЧЕННЫЕ ВЗАМЕН МАТЕРИАЛЫ</i>'}<span>${yonTr(no)}</span></td></tr>`;
   const bolumTot=no=>{ const tb=tutTotals({lines:no===1?lines:karsi});
-    return `<tr class="tot">
-        <td colspan="5" style="text-align:right">${no}. BÖLÜM TOPLAMI — KALEM / ВСЕГО ПОЗИЦИЙ</td>
-        <td class="c">${fmtNum(tb.kalem)}</td>
-        <td colspan="2" style="text-align:right">MİKTAR / ИТОГО: &nbsp;<b style="white-space:nowrap">${fmtNum(tb.miktar)}</b></td>
-      </tr>`; };
+    return totSatir(no+'. BÖLÜM TOPLAMI — KALEM / ВСЕГО ПОЗИЦИЙ',tb.kalem,'MİKTAR / ИТОГО',tb.miktar); };
   const kalemHtml=k=>k.tip==='sec'?secHtml(k.no):k.tip==='tot'?bolumTot(k.no):rowHtml(k.l,k.sira);
   function rowHtml(l,sira){
-    const img=tutLineImg(l);
-    return `<tr>
-      <td class="c sr">${sira}</td>
-      <td class="im">${img?`<img src="${esc(img)}">`:''}</td>
-      <td class="c">${esc(l.code||'')}</td>
-      <td class="nm">${esc(l.ad||'')}</td>
-      <td class="c">${esc(l.marka||'')}</td>
-      <td class="c">${esc(l.barkod||'')}</td>
-      <td class="c bir">${esc(tutBirimYaz(l.birim))}</td>
-      <td class="r">${l.qty!==''&&l.qty!=null?esc(fmtNum(String(l.qty).replace(',','.'))):''}</td>
-    </tr>`;
+    return `<tr>${KOL.map(c=>{
+      if(c.k==='gorsel'){ const img=tutLineImg(l); return `<td class="im">${img?`<img src="${esc(img)}">`:''}</td>`; }
+      return `<td class="${c.cls}">${esc(tutKolonDeger(l,c.k,sira))}</td>`;
+    }).join('')}</tr>`;
   }
 
   const aciklama=String((iadeMod?(T0.iadeKaydi&&T0.iadeKaydi.not):t.aciklama)||'').trim();
@@ -51833,11 +52043,7 @@ function tutanakPrintHtml(t,iadeMod){
     const son=ci===chunks.length-1;
     const trs=chunk.map(kalemHtml).join('');
     // takasta toplamlar bolum sonlarinda (bolumTot) - genel toplam satiri yok
-    const totRow=(son&&!takas)?`<tr class="tot">
-        <td colspan="5" style="text-align:right">TOPLAM KALEM / ВСЕГО ПОЗИЦИЙ</td>
-        <td class="c">${fmtNum(tot.kalem)}</td>
-        <td colspan="2" style="text-align:right">TOPLAM MİKTAR / ИТОГО: &nbsp;<b style="white-space:nowrap">${fmtNum(tot.miktar)}</b></td>
-      </tr>`:'';
+    const totRow=(son&&!takas)?totSatir('TOPLAM KALEM / ВСЕГО ПОЗИЦИЙ',tot.kalem,'TOPLAM MİKTAR / ИТОГО',tot.miktar):'';
     // ilk sayfa: baslik + iki dilli giris; devam sayfalari dogrudan tabloya gecer
     const ust=ci===0?`
       <div class="ph-title">

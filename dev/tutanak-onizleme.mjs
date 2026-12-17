@@ -30,9 +30,11 @@ const PORT = Number(process.env.PORT) || 5180;
 const FONKSIYONLAR = [
   'sirketAntet', 'tutFirma', 'tutIadeVar', 'tutIadeTarihi', 'tutAntet', 'tutLineImg',
   'tutFilledLines', 'tutTotals', 'tutBirimYaz', 'tutTurOf', 'tutIcMi', 'tutTakasMi', 'tutFilledKarsi', 'antetAltLogo',
+  // format motoru: sutun katalogu okuyuculari (TUT_KOLON_KATALOG cok satirli, asagida ayrica kesilir)
+  'tutFormatKayitli', 'tutFormatKolonlar', 'tutFormatAcik', 'tutKolonKaynakHam', 'tutKolonDeger',
   'tutanakPrintCss', 'tutPrintHead', 'tutPrintFoot', 'tutPrintTableHead', 'tutanakPrintHtml'
 ];
-const SABITLER = ['TUT_ROWS_FIRST', 'TUT_ROWS_FIRST_ARA', 'TUT_ROWS_PER_PAGE', 'TUT_ROWS_ARA'];
+const SABITLER = ['TUT_ROWS_FIRST', 'TUT_ROWS_FIRST_ARA', 'TUT_ROWS_PER_PAGE', 'TUT_ROWS_ARA', 'TUT_FMT_AYAR'];
 
 /* Fonksiyon govdesini ayrac esleyerek cikarir. Satir sonuna / girintiye
    bakan basit bir kural burada calismaz: tutanakPrintCss bastan sona sus
@@ -112,8 +114,13 @@ function ciktiKodu() {
   const turBas = src.indexOf('const TUT_BICIMLER={');
   if (turBas < 0) throw new Error('index.html icinde "const TUT_BICIMLER={" bulunamadi');
   const turlar = src.slice(turBas, src.indexOf('\n};', turBas) + 3);
+  // TUT_KOLON_KATALOG da cok satirli bir dizi: "];" kapanisina kadar kesilir
+  const katBas = src.indexOf('const TUT_KOLON_KATALOG=[');
+  if (katBas < 0) throw new Error('index.html icinde "const TUT_KOLON_KATALOG=[" bulunamadi');
+  const katalog = src.slice(katBas, src.indexOf('\n];', katBas) + 3);
   return [
     turlar,
+    katalog,
     ...SABITLER.map(a => sabitCikar(satirlar, a)),
     ...FONKSIYONLAR.map(a => blokCikar(src, a))
   ].join('\n');
@@ -211,11 +218,24 @@ function ornekKodTarih() {
   return p(d.getDate()) + p(d.getMonth() + 1) + d.getFullYear();
 }
 
+/* fmt=tum: format motorunun BUTUN sutunlari acik (en dar hal) · fmt=dar: yalniz sira,
+   ad, birim, miktar · yoksa kayitli format yok = katalog varsayilani. */
+function ornekFormat(q) {
+  if (q.fmt === 'tum') return { v: 1, kolonlar: [
+    'sira', 'gorsel', 'code', 'ad', 'resmiAd', 'piyasaAd', 'marka', 'renk', 'olcu', 'agirlik', 'barkod', 'sirketKodu', 'lot', 'durum', 'ek', 'kaynak', 'not', 'birim', 'qty'
+  ].map(k => ({ k, acik: true, w: k === 'ad' ? 18 : k === 'sira' ? 3 : 6 })) };
+  if (q.fmt === 'dar') return { v: 1, kolonlar: [
+    { k: 'sira', acik: true, w: 6 }, { k: 'ad', acik: true, w: 64, tr: 'MALZEME', ru: 'МАТЕРИАЛ' },
+    { k: 'birim', acik: true, w: 15 }, { k: 'qty', acik: true, w: 15 } ] };
+  return null;
+}
 function ornekDB(q) {
   const bos = q.antet === '0';
+  const fmt = ornekFormat(q);
   return {
     companies: [{ id: 'c1', ad: 'YUGATI İNŞAAT SAN. VE TİC. A.Ş.' }],
     meta: {
+      ...(fmt ? { tutanak_format: fmt } : {}),
       tutanakAntet: bos ? {} : {
         unvan: 'YUGATI İNŞAAT SAN. VE TİC. A.Ş.',
         adres: 'Örnek Mah. Şantiye Cad. No:12, İstanbul',
@@ -252,7 +272,10 @@ const SENARYOLAR = [
   ['Takas sınır (4 + 2)', 'takas=1&n=4&k=2&not=kisa'],
   ['Takas uzun (14 + 9)', 'takas=1&n=14&k=9&not=uzun'],
   ['Şirket içi (6, iade)', 'ic=1&n=6&iade=1&not=kisa'],
-  ['Şirket içi değişim (3 + 2)', 'ic=1&takas=1&n=3&k=2&not=kisa']
+  ['Şirket içi değişim (3 + 2)', 'ic=1&takas=1&n=3&k=2&not=kisa'],
+  ['Format: tüm sütunlar', 'n=8&iade=0&not=kisa&fmt=tum'],
+  ['Format: dar (4 sütun)', 'n=8&iade=0&not=kisa&fmt=dar'],
+  ['Format: dar takas', 'takas=1&n=3&k=2&not=kisa&fmt=dar']
 ];
 
 function kabuk(html, qs, rev) {
