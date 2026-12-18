@@ -4332,6 +4332,17 @@ p.yp-ayar-not{margin:2px 0 8px}
    flex-end oldugu icin sigmayan dugme SOLDAN tasip kirpiliyordu - kullanici "PDF tusu yok"
    sanmisti. Sarmalayinca alt satira geciyor, hepsi gorunur kaliyor. */
 .modal-foot{padding:16px 20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;position:sticky;bottom:0;background:var(--panel)}
+/* FATURA MODALI ALT CUBUGU: iki kat. Ustte islemler ESIT genislikte uclu sirada (son sira
+   kalan dugmelerle dolar - sag kenar hep hizali); altta ince cizgiyle ayrilmis kapanis
+   sirasi: solda Sil, sagda Detay Sayfasi + Kapat. Eskiden hepsi tek flex-end akisinda
+   sarmalaniyordu - satirlar farkli yerden basliyor, Sil ortada kaliyordu. */
+.modal-foot.inv-foot{display:block;padding:12px 20px 14px}
+.inv-foot-islem{display:flex;flex-wrap:wrap;gap:8px}
+.inv-foot-islem:empty{display:none}
+.inv-foot-islem .btn{flex:1 1 calc(33.333% - 8px);min-width:0;justify-content:center;text-align:center;padding-left:8px;padding-right:8px;overflow:hidden;text-overflow:ellipsis}
+.inv-foot-son{display:flex;align-items:center;gap:8px}
+.inv-foot-islem:not(:empty)+.inv-foot-son{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+@media(max-width:520px){.inv-foot-islem .btn{flex-basis:calc(50% - 8px)} .inv-foot-son{flex-wrap:wrap}}
 .frow{margin-bottom:14px}
 .frow.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .frow.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
@@ -36833,7 +36844,11 @@ function orderInvoiceHtml(o,genis){
       </div>`;
 }
 // fatura islem dugmeleri - modal ve sayfa ayni dugmeleri kullanir (tek kaynak)
-function orderActionsHtml(o,sayfada){
+// silsiz: modal alt cubugu Sil dugmesini ayri satirda (solda) cizer - bkz. orderSilBtnHtml
+function orderSilBtnHtml(o,stil){
+  return `<button class="btn btn-ghost" style="${stil||''}border-color:var(--red)55;color:var(--red)" onclick="delProjeOrder('${o.id}')">${icoTrash()} ${borcMu(o)?'Borcu Sil':'Siparişi Sil'}</button>`;
+}
+function orderActionsHtml(o,sayfada,silsiz){
   // Dosya adi dugme METNINDE degil title'da: "Nº 20042026 uyb tava.pdf" gibi uzun adlar
   // dugmeyi satira sigmayacak kadar buyutuyordu (bkz. .modal-foot yorumu).
   // BORCTA IADE YOK: iade negatif stok hareketi uretir - hic hareket uretmemis bir borcta
@@ -36842,7 +36857,7 @@ function orderActionsHtml(o,sayfada){
   return `${o.pdf?`<button class="btn btn-ghost" onclick="openProjeOrderPdf('${o.id}')" title="${esc(o.pdf.name||'belge')} - yeni sekmede açılır">${icoDoc()} ${borc?'Belge PDF':'Sipariş PDF'}</button>`:''}
       ${o.pdf&&o.pdf.path?`<button class="btn btn-ghost" onclick="belgePaylasAc('${o.id}')" title="Hesabı olmayan kişiye gönderilebilecek link üretir">${icoShare()} Paylaş</button>`:''}
       <button class="btn btn-ghost" onclick="orderYeniSekme('${o.id}')" title="Bu belgeyi ayrı sekmede aç - liste bu sekmede kalır">${icoNewTab()} Yeni Sekme</button>
-      <button class="btn btn-ghost" style="${sayfada?'':'margin-right:auto;'}border-color:var(--red)55;color:var(--red)" onclick="delProjeOrder('${o.id}')">${icoTrash()} ${borc?'Borcu Sil':'Siparişi Sil'}</button>
+      ${silsiz?'':orderSilBtnHtml(o,sayfada?'':'margin-right:auto;')}
       ${!borc&&can('order',{bina:o.bina})?`<button class="btn btn-ghost" style="border-color:var(--amber)55;color:var(--amber)" onclick="openIadeModal('${o.id}')" title="Bu siparişin bir kısmını ya da tamamını tedarikçiye geri gönderin - iade edilen miktar alım ve ilerleme sayılarından düşülür">${icoArr('up')} İade Oluştur</button>`:''}
       ${borcKalan&&can('order',{bina:o.bina})?`<button class="btn btn-ghost" style="border-color:var(--grid);color:var(--grid)" onclick="openBorcGeriModal('${o.id}')" title="Ödünç alınan malzemenin aynısını geri verin - borcun kalanı düşer; stok, alım ve ilerleme değişmez">${icoArr('up')} Geri Ver</button>`:''}
       ${can('order',{bina:o.bina})?`<button class="btn btn-ghost" style="${o.imzaYok?'border-color:var(--green)55;color:var(--green)':''}" onclick="toggleOrderImza('${o.id}')" title="${o.imzaYok?'İmzalı asıl evrak elinize ulaştıysa işareti kaldırın':'İmzalı asıl evrak henüz elde değilse işaretleyin - sipariş karesinde kırmızı ünlem çıkar'}">${o.imzaYok?'✓ İmzalı Kâğıt Ulaştı':'! İmzalı Kâğıt Elde Değil'}</button>`:''}
@@ -36912,10 +36927,13 @@ function openOrderDetail(id,fromMatId){
   const html=`<div class="modal-bg drawer-bg" onclick="if(event.target===this)modalKazaKapat()"><div class="modal wide drawer inv-drawer">
     <div class="modal-head"><div style="display:flex;align-items:center;gap:8px;min-width:0">${backBtn}<h3>${borcMu(o)?'Borç Detayı':'Fatura / Sipariş Detayı'}</h3></div><button class="mini-btn" onclick="closeModal()">x</button></div>
     <div class="modal-body">${orderInvoiceHtml(o,false)}</div>
-    <div class="modal-foot">
-      ${orderActionsHtml(o,false)}
-      <button class="btn btn-ghost" onclick="openOrderPage('${o.id}')" title="Geniş çalışma alanında aç - uzun malzeme adları kırılmadan görünür">Detay Sayfası ${icoChevron()}</button>
-      <button class="btn btn-ghost" onclick="closeModal()">Kapat</button></div>
+    <div class="modal-foot inv-foot">
+      <div class="inv-foot-islem">${orderActionsHtml(o,false,true)}</div>
+      <div class="inv-foot-son">
+        ${orderSilBtnHtml(o,'margin-right:auto;')}
+        <button class="btn btn-ghost" onclick="openOrderPage('${o.id}')" title="Geniş çalışma alanında aç - uzun malzeme adları kırılmadan görünür">Detay Sayfası ${icoChevron()}</button>
+        <button class="btn btn-ghost" onclick="closeModal()">Kapat</button>
+      </div></div>
   </div></div>`;
   document.body.insertAdjacentHTML('beforeend',html);
 }
