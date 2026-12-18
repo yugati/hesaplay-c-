@@ -3002,6 +3002,7 @@ window.DIL_RU={
   "fatura":"{счёт|счёта|счетов}",
   "Fatura":"Счёт",
   "Fatura / Sipariş Detayı":"Детали счёта / заказа",
+  "Şartname Dağılımı":"Распределение по спецификациям",
   "Fatura başka bir firmanın malını ya da hiç teslim alınmamış bir ürünü içeriyor":"Счёт содержит товар другой фирмы или товар, который вообще не поступал",
   "Fatura Bilgileri":"Данные счёта",
   "Fatura bölümünü görme yetkiniz yok - fatura bilgisi bu dosyada yer almıyor":"Нет прав на просмотр раздела счетов — данных о счетах в этом файле нет",

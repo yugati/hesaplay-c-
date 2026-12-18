@@ -3259,6 +3259,10 @@ td.dup-hl{background:#f0a02016;box-shadow:inset 0 0 0 1px #f0a02045;color:var(--
   font-size:10px;font-weight:800;letter-spacing:.5px;font-family:var(--mono);line-height:1;
   margin-left:6px;flex-shrink:0;cursor:help}
 /* Fatura satirindaki iade rozeti - ozel kod / tedarik rozetleriyle ayni dilde */
+.inv-sart-tag{background:color-mix(in srgb,var(--sc) 14%,transparent);color:var(--sc);
+  border:1px solid color-mix(in srgb,var(--sc) 45%,transparent);margin-right:4px;white-space:normal}
+.inv-sart-ozet{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:9px 16px;border-bottom:1px solid var(--line)}
+.inv-sart-ozet-h{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--mute);margin-right:4px}
 .inv-iade-tag{background:color-mix(in srgb,var(--amber) 14%,transparent);color:var(--amber);
   border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);margin-right:4px}
 /* Faturanin altindaki IADELER bolumu: duzenleme gecmisiyle (inv-hist) ayni yerlesim */
@@ -36690,6 +36694,24 @@ function orderLineImgs(l){
 /* FATURA GOVDESI - modal ve TAM SAYFA tek kaynaktan uretilir: ayni satirlar, ayni toplamlar,
    ayni alternatif rozeti. Fark yalnizca kapsayici genisligidir; sayfada uzun malzeme adlari
    icin kolonlar ferahlar (inv-page sinifi) ve satirlarda ozel no rozeti de gosterilir. */
+/* SATIRIN SARTNAMESI: once satirin kendi kaydi (l.grup), yoksa bagli sartname kaleminin
+   grubu, o da yoksa siparisin tek sartnamesi. "Karma (N spek)" bir sartname degildir. */
+const INV_SART_RENK=['var(--blue)','var(--green)','var(--amber)','var(--purple,#a78bfa)','var(--red)','var(--grid,#22d3ee)'];
+function orderLineSart(l,o){
+  const temiz=s=>{ s=String(s||'').trim(); return s.startsWith('Karma (')?'':s; };
+  let s=temiz(l&&l.grup);
+  if(!s&&l&&l.specId){ const sp=(DB.proje.specs||[]).find(x=>x.id===l.specId); if(sp&&sp.grup) s=temiz(sp.grup); }
+  return s||temiz(o&&o.grup);
+}
+// siparisin sartname dagilimi: [{sart,n,qty,unit}] - satir sirasiyla; unit karisiksa ''
+function orderSartDagilim(o){
+  const m=new Map();
+  (o.lines||[]).forEach(l=>{ const s=orderLineSart(l,o); if(!s) return;
+    let g=m.get(s); if(!g){ g={sart:s,n:0,qty:0,unit:null}; m.set(s,g); }
+    g.n++; g.qty+=Number(l.qty)||0;
+    const u=l.unit||''; g.unit=g.unit===null?u:(g.unit===u?u:''); });
+  return [...m.values()];
+}
 function orderInvoiceHtml(o,genis){
   const col=buildingColor(o.bina);
   let rows='';
@@ -36699,7 +36721,16 @@ function orderInvoiceHtml(o,genis){
   const _iadeSeen=new Set();
   // BORC: geri verilen / kalan rozeti de urun bazindadir - iade rozetiyle ayni kural (ilk satir)
   const borc=borcMu(o), _bgMap=borc?new Map(borcGeriGruplari(o).map(g=>[g.key,g])):null, _borcSeen=new Set();
+  // SARTNAME DAGILIMI: siparis birden fazla sartname icin alinmis olabilir (o.grup o zaman
+  // "Karma (N spek)" yazar - hangileri oldugu okunmaz). Her satirin sartnamesi cozulur
+  // (orderLineSart), baslikta adlariyla sayilir, satirda da renkli rozet olarak gorunur.
+  const sartGrp=orderSartDagilim(o), sartCok=sartGrp.length>1;
+  const sartRenk=new Map(sartGrp.map((g,i)=>[g.sart,INV_SART_RENK[i%INV_SART_RENK.length]]));
+  const sartChip=(ad,ek)=>{ const c=sartRenk.get(ad)||'var(--mute)';
+    return `<span class="cat-tag inv-sart-tag" style="--sc:${c}">${esc(ad)}${ek||''}</span>`; };
   o.lines.forEach((l,i)=>{
+    const lSart=orderLineSart(l,o);
+    const sartNote=lSart?`<div style="margin-top:2px">${sartChip(lSart)}</div>`:'';
     // alternatif urunle alim: ana urun bilgisi satirin altinda gosterilir
     const altSp=l.altId?DB.proje.specs.find(s=>s.id===l.specId):null;
     const altNote=l.altId?`<div style="margin-top:2px"><span class="cat-tag" style="background:var(--amber)22;color:var(--amber);border:1px solid var(--amber)55">ALTERNATİF${altSp?' → '+esc(altSp.name):''}</span></div>`:'';
@@ -36750,7 +36781,7 @@ function orderInvoiceHtml(o,genis){
       :`<div class="inv-thumb-ph" title="Fotoğraf yok - kütüphanedeki ürün kaydına fotoğraf eklenince burada görünür">${phIcoSm()}</div>`;
     rows+=`<tr>
     <td style="text-align:center;color:var(--mute)">${i+1}</td>
-    <td class="inv-code">${esc(l.code||'-')}</td>
+    <td class="inv-code">${esc(l.code||'-')}${sartNote}</td>
     <td class="inv-img">${imgCell}</td>
     <td>${esc(gorAd(l))}${gorAltHtml(l,'font-size:10px;margin-top:1px')}${ozel}${atamaNote}${tedNote}${ozNote}${altNote}${iadeNote}${borcNote}</td>
     <td class="num" style="font-weight:700">${fmtNum(l.qty)}</td>
@@ -36777,11 +36808,12 @@ function orderInvoiceHtml(o,genis){
           <div class="inv-cell"><label>${o.alimTarihi&&fmtDate(o.alimTarihi)!==fmtDate(o.date)?'Sipariş Tarihi':'Tarih'}</label><b>${fmtDate(o.date)}</b></div>
           ${o.alimTarihi&&fmtDate(o.alimTarihi)!==fmtDate(o.date)?`<div class="inv-cell"><label>Alım Tarihi</label><b>${fmtDate(o.alimTarihi)}</b></div>`:''}
           <div class="inv-cell"><label>${borc?'Borç Alınan Firma':'Şirket'}</label><b>${esc(orderCompany(o)||'-')}</b></div>
-          <div class="inv-cell"><label>Şartname</label><b>${esc(o.grup||'-')}</b></div>
+          <div class="inv-cell"><label>Şartname${sartCok?' ('+sartGrp.length+')':''}</label><b>${sartGrp.length?sartGrp.map(g=>esc(g.sart)).join('<br>'):esc(o.grup||'-')}</b></div>
           <div class="inv-cell"><label>Kalem</label><b>${o.lines.length} satır</b></div>
           <div class="inv-cell"><label>Toplam Birim</label><b>${fmtNum(qty)}</b></div>
           <div class="inv-cell"><label>İmzalı Belge</label><b style="${o.imzaYok?'color:var(--red)':''}">${o.imzaYok?'ELDE DEĞİL':'Elde'}</b></div>
         </div>
+        ${sartCok?`<div class="inv-sart-ozet"><span class="inv-sart-ozet-h">Şartname Dağılımı</span>${sartGrp.map(g=>sartChip(g.sart,` · ${g.n} satır · <b>${fmtNum(g.qty)}</b>${g.unit?' '+esc(birimAd(g.unit)||''):''}`)).join('')}</div>`:''}
         ${orderNotlarHtml(o)}
         <div class="inv-body">
         <table class="invoice-table inv-lines">
