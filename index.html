@@ -4047,6 +4047,12 @@ td.dup-hl{background:#f0a02016;box-shadow:inset 0 0 0 1px #f0a02045;color:var(--
 .gi-araclar .gi-yazi,.gi-araclar .gi-rapor,.gi-araclar .gi-plan,.gi-araclar .gi-add{margin-left:0;flex:1 1 0;min-width:0;
   text-align:center;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gia-sekme{margin-bottom:12px}
+/* Basliklar sekmesi: yazi formundaki baslik kartinin tek satirlik hali */
+.gyb-satir{padding:5px 10px;margin-bottom:6px}
+.gyb-satir .gy-grup-h{margin-bottom:0;flex-wrap:wrap}
+.gyb-satir .gy-ipucu,.gyb-satir .gy-anahtar,.gyb-satir .gy-satir-ekle{white-space:nowrap;flex:0 0 auto}
+.gyb-satir input.gy-ad{flex:1 1 180px}
+.gyb-yeni input{flex:1 1 200px;width:auto;min-width:0}
 .gia-gun{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px}
 .gia-sayac{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--bg)}
 .gia-sayac button{background:none;border:none;color:var(--ink);width:30px;height:30px;font-size:15px;font-weight:700;cursor:pointer}
@@ -12067,7 +12073,9 @@ function gyBasliklar(){
     /* 'binasiz' anahtarindan ONCE kaydedilmis liste: hicbir baslik bina disi degilse
        sabit listedeki bina disi basliklar (GENEL SAHA, AMBAR) adindan taninip isaretlenir.
        Ilk Kaydet'te listeyle birlikte yazilir; sonrasinda bu kol bir daha calismaz. */
-    if(!liste.some(b=>b.binasiz)){
+    /* Kol yalnizca anahtari HIC tasimayan eski listede calisir: Ayarlar'da son bina disi
+       baslik bilerek binaya baglandiysa (binasiz:false yazili) geri isaretlenmemeli. */
+    if(!liste.some(b=>b.binasiz)&&kayitli.every(b=>!b||b.binasiz===undefined)){
       const disi=new Set(GY_GRUPLAR.filter(g=>g.binasiz).map(g=>norm(g.ad)));
       liste.forEach(b=>{ if(disi.has(norm(b.ad))) b.binasiz=true; });
     }
@@ -12104,7 +12112,9 @@ function gyDuzenKur(y){
   eski.forEach(g=>{
     if(harcanan.has(g)||(!gyGrupToplam(g)&&!gyGrupGeceToplam(g))) return;      // yalnizca DOLU olan geri gelir
     const ad=String(g.ad||'').trim(); if(!ad) return;
-    const b={id:String(g.gid||uid()),ad,odali:!!g.odali,ayri:!!g.ayri,binasiz:!!g.binasiz};
+    /* yerel: yalnizca BU yazida gorunur, ortak listeye geri YAZILMAZ (bkz. gybTemiz) -
+       yoksa Ayarlar'dan kaldirilan baslik, eski bir yazi acilip kaydedilince geri gelirdi */
+    const b={id:String(g.gid||uid()),ad,odali:!!g.odali,ayri:!!g.ayri,binasiz:!!g.binasiz,yerel:true};
     ortak.push(b); gruplar.push(say(b,g));
   });
   gruplar.forEach((g,i)=>{ if(ortak[i].odali&&!g.satirlar.length) g.satirlar.push({oda:'',kisi:''}); });
@@ -12122,7 +12132,16 @@ function gyNormalize(y){
   if(y.toplamElle==null) y.toplamElle='';
   const kur=gyDuzenKur(y);
   _GYB=kur.ortak; y.gruplar=kur.gruplar;
+  _GYB0=JSON.stringify(gybTemiz(_GYB));
   return y;
+}
+/* ORTAK LISTENIN KAYDA GIDEN HALI: adsiz ve 'yerel' (yalniz o yazida duran) basliklar
+   atilir. _GYB0 = form acilirkenki hali; Kaydet'te liste degismediyse ayar YENIDEN
+   YAZILMAZ - acik kalmis eski bir form, bu arada Ayarlar'da yapilan duzeni ezmesin. */
+let _GYB0='';
+function gybTemiz(liste){
+  return (liste||[]).filter(b=>b&&!b.yerel&&String(b.ad||'').trim())
+    .map(b=>({id:b.id, ad:String(b.ad).trim(), odali:!!b.odali, ayri:!!b.ayri, binasiz:!!b.binasiz}));
 }
 /* Baslik (ortak) ile sayilar (yaziya ozel) ayri dizilerde ama AYNI SIRADA durur.
    Metin/toplam hesaplayanlar tek bir grup nesnesi bekledigi icin burada birlestirilir. */
@@ -12171,7 +12190,7 @@ function openGunlukYazi(tarih,id){
   const html=`<div class="modal-bg" onclick="if(event.target===this)gyDisaTikla()"><div class="modal gy-modal" style="max-width:780px">
     <div class="modal-head"><h3>Günlük Yazı</h3><button class="mini-btn" onclick="gyKapat()">x</button></div>
     <div class="modal-body">
-      <p class="t-meta" style="margin-bottom:10px">O gün binada, odalarda ve gruplarda kaç kişi çalıştı. Alttaki metin sahada paylaşılan biçimin aynısıdır - "Metni Kopyala" ile panoya alınır. Her firma kendi yazısını tutar; <b>başlıklar ortaktır</b>, metne yalnızca DOLDURDUKLARINIZ yazılır.${dz?'':' <b>Yalnızca görüntüleme yetkiniz var.</b>'}</p>
+      <p class="t-meta" style="margin-bottom:10px">O gün binada, odalarda ve gruplarda kaç kişi çalıştı. Alttaki metin sahada paylaşılan biçimin aynısıdır - "Metni Kopyala" ile panoya alınır. Her firma kendi yazısını tutar; <b>başlıklar ortaktır</b>, metne yalnızca DOLDURDUKLARINIZ yazılır. <span>Başlık listesi Günlük İşler kartındaki dişliden (Başlıklar) de düzenlenir.</span>${dz?'':' <b>Yalnızca görüntüleme yetkiniz var.</b>'}</p>
       <div id="gyKunyeler" class="gy-kunyeler"></div>
       <div class="frow three">
         <div><label>Tarih *</label><input id="gy_tarih" type="date" value="${esc(_GY.tarih)}" onchange="gyTarihDegis(this.value)"${kilit}></div>
@@ -12844,10 +12863,13 @@ async function _gyKaydetIc(){
      patlamak yaziyi kaybettirmemeli, o yuzden yalnizca uyarilir. */
   try{
     if(!DB.meta) DB.meta={};
-    const ortak=_GYB.filter(b=>b&&String(b.ad||'').trim())
-      .map(b=>({id:b.id, ad:String(b.ad).trim(), odali:!!b.odali, ayri:!!b.ayri, binasiz:!!b.binasiz}));
-    DB.meta[GY_BASLIK_AYARI]=ortak;
-    await sbSetSetting(GY_BASLIK_AYARI,ortak);
+    const ortak=gybTemiz(_GYB);
+    const kayitliVar=Array.isArray(DB.meta[GY_BASLIK_AYARI])&&DB.meta[GY_BASLIK_AYARI].length>0;
+    // formda baslik degismediyse dokunulmaz (ilk kayit haric: id'ler sabitlensin)
+    if(ortak.length&&(!kayitliVar||JSON.stringify(ortak)!==_GYB0)){
+      DB.meta[GY_BASLIK_AYARI]=ortak;
+      await sbSetSetting(GY_BASLIK_AYARI,ortak);
+    }
   }catch(e){ toast('Başlıklar kaydedilemedi (yazı kaydedildi): '+((e&&e.message)||e),'err'); }
   logAction('define',(eski?'Günlük yazı güncellendi: ':'Günlük yazı kaydedildi: ')+(firma||'?')+' / '+(bina||'genel')+' / '+tarih+' - '+toplam+' kişi');
   _GI.gun=tarih; _GI.ay=tarih.slice(0,7); _GI.mod='gun';
@@ -15093,10 +15115,11 @@ function openGiAyar(sekme){
 function giaSekmeSec(s){ _GIA.sekme=s; giaCiz(); }
 function giaCiz(){
   const s=document.getElementById('giaSekme'); if(!s) return;
-  s.innerHTML=[['bag','Bağlantılar'],['saha','Saha Kaydı'],['adam','Adam Sayısı'],['plan','Yarın Planı']].map(([v,ad])=>`<button type="button" class="${_GIA.sekme===v?'on':''}" onclick="giaSekmeSec('${v}')">${ad}</button>`).join('');
+  s.innerHTML=[['baslik','Başlıklar'],['bag','Bağlantılar'],['saha','Saha Kaydı'],['adam','Adam Sayısı'],['plan','Yarın Planı']].map(([v,ad])=>`<button type="button" class="${_GIA.sekme===v?'on':''}" onclick="giaSekmeSec('${v}')">${ad}</button>`).join('');
   const el=document.getElementById('giaIcerik'); if(!el) return;
   if(_GIA.sekme==='plan'){ el.innerHTML=`<div id="ypAyar" class="yp-ayar acik"></div>`; ypAyarCiz(); return; }
   if(_GIA.sekme==='adam'){ el.innerHTML=giaAdamHtml(); return; }
+  if(_GIA.sekme==='baslik'){ el.innerHTML=gybHtml(); return; }
   if(_GIA.sekme==='saha'){
     // secim sonrasi yeniden cizimde liste kaydirmasi korunsun
     const eski=document.getElementById('giaSahaListe'), y=eski?eski.scrollTop:0;
@@ -15105,6 +15128,83 @@ function giaCiz(){
     return;
   }
   el.innerHTML=giaBagHtml();
+}
+/* ── BASLIKLAR SEKMESI: Gunluk Yazi'nin ORTAK baslik listesi ───────────────────
+   Liste eskiden yalnizca yazi formunun icinden, o yazi KAYDEDILIRSE degisiyordu.
+   Burada yazidan bagimsiz duzenlenir ve ANINDA kaydedilir (app_settings ->
+   GY_BASLIK_AYARI). Baslik turu (odali/odasiz) eklerken secilir, sonradan degismez:
+   kayitli yazilardaki sayilar ture gore saklanir. Ad degisince eski yazilar gid ile
+   bagli kalir. Islemler SIRA numarasiyla calisir - liste henuz hic kaydedilmemisse
+   gyBasliklar her cagrida yeni id uretir, sira ise sabittir. */
+let _gybSira=Promise.resolve();
+function gybYaz(liste){
+  if(!gyDuzenlenebilir()){ toast('Bu işlem için yetkiniz yok','err'); return false; }
+  if(!DB.meta) DB.meta={};
+  const once=DB.meta[GY_BASLIK_AYARI], yeni=gybTemiz(liste);
+  DB.meta[GY_BASLIK_AYARI]=yeni;
+  _gybSira=_gybSira.then(()=>sbSetSetting(GY_BASLIK_AYARI,yeni)).catch(e=>{
+    if(DB.meta[GY_BASLIK_AYARI]===yeni){ DB.meta[GY_BASLIK_AYARI]=once; giaCiz(); }
+    toast('Başlıklar kaydedilemedi: '+((e&&e.message)||e),'err');
+  });
+  return true;
+}
+function gybHtml(){
+  const dz=gyDuzenlenebilir(), kilit=dz?'':' disabled';
+  const L=gyBasliklar();
+  const satirlar=L.map((b,i)=>`<div class="gy-grup gyb-satir"><div class="gy-grup-h">
+      <span class="gy-tasi"><button${i===0?' disabled':kilit} title="Yukarı taşı" onclick="gybTasi(${i},-1)">&#9650;</button><button${i===L.length-1?' disabled':kilit} title="Aşağı taşı" onclick="gybTasi(${i},1)">&#9660;</button></span>
+      <input class="gy-ad" value="${esc(b.ad)}" placeholder="başlık adı" title="Başlık TÜM firmalar için ortaktır" onchange="gybAd(${i},this)" onkeydown="if(event.key==='Enter')this.blur()"${kilit}>
+      <span class="gy-ipucu">${b.odali?'odalı':'odasız'}</span>
+      ${b.odali?'':`<button class="gy-anahtar${b.ayri?' on':''}"${kilit} title="Üstündeki odasız başlıkla arasına BOŞ SATIR koyar (KAROT / MARKALAMA gibi). Kapalıyken alt alta yazılır (GENEL SAHA / AMBAR gibi)." onclick="gybDegis(${i},'ayri')">boş satır</button>`}
+      <button class="gy-anahtar gy-bina${b.binasiz?' on':''}"${kilit} title="${b.binasiz
+        ?'BİNA DIŞI: yalnızca Genel saha formunda girilir; metinde tüm binalar yazıldıktan sonra ayrı blokta çıkar. Tıklayınca binaya bağlanır.'
+        :'BİNAYA BAĞLI: bina formlarında girilir, metinde o binanın altında yazılır. Tıklayınca bina dışı olur.'}" onclick="gybDegis(${i},'binasiz')">${b.binasiz?'bina dışı':'binaya bağlı'}</button>
+      <button class="mini-btn del"${kilit} title="Bu başlığı kaldır - TÜM firmaların formundan kalkar" onclick="gybSil(${i})">${icoTrash()}</button>
+    </div></div>`).join('');
+  return `<p class="yp-ayar-not" style="margin:0 0 10px">Günlük Yazı formunda görünen başlıklar ve sıraları. Tüm firmalar ve tüm günler için ortaktır; burada yapılan değişiklik anında kaydedilir ve sonraki her yazıda aynen gelir. Adı değişen başlık eski yazılara bağlı kalır; kaldırılan başlığın eski yazılardaki sayıları silinmez.${dz?'':' <b>Yalnızca görüntüleme yetkiniz var.</b>'}</p>
+    ${satirlar}
+    ${dz?`<div class="gy-grup gyb-satir gyb-yeni"><div class="gy-grup-h">
+      <input id="gyb_yeni" placeholder="yeni başlık - örn. AYDINLATMA-ОСВЕЩЕНИЯ" onkeydown="if(event.key==='Enter')gybEkle(true)">
+      <button class="gy-satir-ekle" title="Altına oda kodu / kişi satırları yazılan başlık" onclick="gybEkle(true)">+ Başlık (odalı)</button>
+      <button class="gy-satir-ekle" title="Tek satır yazılan başlık (AMBAR / 3 gibi)" onclick="gybEkle(false)">+ Başlık (odasız)</button>
+    </div></div>`:''}`;
+}
+function gybAd(i,el){
+  const L=gyBasliklar(), b=L[i]; if(!b) return;
+  const ad=String(el.value||'').trim();
+  if(ad===b.ad){ el.value=b.ad; return; }
+  if(!ad){ toast('Başlık adı boş olamaz - kaldırmak için çöp kutusunu kullanın','err'); el.value=b.ad; return; }
+  if(L.some((x,j)=>j!==i&&norm(x.ad)===norm(ad))){ toast('Bu adda bir başlık zaten var','err'); el.value=b.ad; return; }
+  b.ad=ad; el.value=ad;
+  // yeniden CIZILMEZ: kutudan baska bir dugmeye tiklanarak cikildiysa o tik bosa gitmesin
+  if(gybYaz(L)) toast('Başlık adı kaydedildi');
+}
+function gybTasi(i,yon){
+  const L=gyBasliklar(), h=i+yon; if(!L[i]||h<0||h>=L.length) return;
+  const [b]=L.splice(i,1); L.splice(h,0,b);
+  if(gybYaz(L)) giaCiz();
+}
+function gybDegis(i,alan){
+  const L=gyBasliklar(); if(!L[i]) return;
+  L[i][alan]=!L[i][alan];
+  if(gybYaz(L)) giaCiz();
+}
+function gybSil(i){
+  const L=gyBasliklar(), b=L[i]; if(!b) return;
+  if(L.length<2){ toast('Listede en az bir başlık kalmalı','err'); return; }
+  if(!confirm('"'+b.ad+'" başlığı listeden kaldırılacak.\n\nBaşlık ORTAKTIR: tüm firmaların formundan kalkar. Kaydedilmiş eski yazılardaki sayılar silinmez.\n\nDevam edilsin mi?')) return;
+  L.splice(i,1);
+  if(gybYaz(L)){ giaCiz(); toast('Başlık kaldırıldı'); }
+}
+function gybEkle(odali){
+  const el=document.getElementById('gyb_yeni'), ad=String((el&&el.value)||'').trim();
+  if(!ad){ toast('Önce başlık adını yazın','err'); if(el) el.focus(); return; }
+  const L=gyBasliklar();
+  if(L.some(x=>norm(x.ad)===norm(ad))){ toast('Bu adda bir başlık zaten var','err'); return; }
+  L.push({id:uid(), ad, odali:!!odali, ayri:false, binasiz:false});
+  if(!gybYaz(L)) return;
+  giaCiz();
+  const y=document.getElementById('gyb_yeni'); if(y) y.focus();
 }
 // onizleme icin son raporlardaki firma+bina ciftleri (en yenisi once, en cok 3)
 function giaCiftler(){
