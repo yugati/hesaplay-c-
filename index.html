@@ -5875,6 +5875,9 @@ body.iht-surukluyor,body.iht-surukluyor *{cursor:grabbing!important;user-select:
 @media(max-width:760px){ .iht-sag{margin-left:0;width:100%} .iht-seg{width:100%} .iht-seg button{flex:1;justify-content:center} }
 /* SAYFA SEKMELERI: Ihtiyac Listeleri | Katalog - .iht-seg'den daha buyuk/vurgulu,
    sayfanin hangi alt bolumde oldugunu gosterir (bkz. ihtPageTabs). */
+.iht-tur-sira{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.iht-tur-et{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--mute)}
+.iht-durum.imalat{background:color-mix(in srgb,var(--blue) 16%,transparent);color:var(--blue)}
 .iht-pagetabs{display:flex;gap:6px;margin:14px 0 16px}
 .iht-pagetabs button{background:var(--panel2);border:1px solid var(--line);color:var(--mute);
   border-radius:8px;padding:7px 16px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;transition:.15s}
@@ -52470,11 +52473,26 @@ function ihtFilledLines(x){ return ((x&&x.lines)||[]).filter(ihtDolu); }
 function ihtSayi(v){ return Number(String(v==null?'':v).replace(',','.'))||0; }
 // HEDEF = bina + kat. Ikisi de dolu degilse satir "nereye gidecegi belirsiz"dir.
 function ihtHedefTam(l){ return !!(String(l.bina||'').trim() && String(l.kat||'').trim()); }
+/* ---------- LISTE TURU: PROJE MALZEMESI / IMALAT IHTIYACI ----------
+   IMALAT IHTIYACI = imalat icin gereken sarf ve el aleti (kesme diski, eldiven, matkap...).
+   Sartnameye BAGLANMAZ: sartname secimi yoktur, bina/kat hedefi de zorunlu degildir (bina
+   yine secilebilir). Kayit: x.tur='imalat' + x.aktivite (satin alma sablonunun Aktivite
+   listesindeki gider turu). Alan yoksa liste PROJE MALZEMESIdir - eski kayitlar degismez.
+   SATIN ALMA EXCEL'i icin anlami (bkz. exportIhtiyacTalepXlsx): ERP, Aktivite PROJE
+   MALZEMESI olan satirda Proje Kodu ve Analog'u ZORUNLU tutar; imalat listesi gider
+   aktivitesiyle gider, o iki sutun bos kalir ve dosya duzeltmesiz yuklenir. */
+const IHT_AKTIVITELER=['GENEL SAHA GIDERLERI','OFIS GIDERLERI','MOBILIZASYON GIDERLERI'];
+function ihtImalat(x){ return !!(x&&x.tur==='imalat'); }
+function ihtAktivite(x){ return (x&&IHT_AKTIVITELER.includes(x.aktivite))?x.aktivite:IHT_AKTIVITELER[0]; }
+function ihtSetTur(v){ if(!_IHT)return;
+  _IHT.tur=(v==='imalat')?'imalat':'';
+  if(_IHT.tur) _IHT.aktivite=ihtAktivite(_IHT);
+  render(); }
 function ihtTotals(x){
   const ls=ihtFilledLines(x);
   return { kalem:ls.length,
     miktar:ls.reduce((s,l)=>s+ihtSayi(l.qty),0),
-    eksik:ls.filter(l=>!ihtHedefTam(l)).length };
+    eksik:ihtImalat(x)?0:ls.filter(l=>!ihtHedefTam(l)).length };
 }
 // listede gosterilen hedef ozeti: "2 bina · 5 kat"
 function ihtHedefOzet(x){
@@ -52829,7 +52847,7 @@ function ihtLineRows(){
   return (_IHT.lines||[]).map((l,i)=>{
     const img=ihtLineImg(l);
     // uyari yalnizca DOLU satirda anlamli - hazir bekleyen bos satir sari boyanmasin
-    const eksik=ihtDolu(l)&&!ihtHedefTam(l);
+    const eksik=!ihtImalat(_IHT)&&ihtDolu(l)&&!ihtHedefTam(l);
     return `<tr class="${eksik?'eksik':''}" onpointerdown="ihtTutBasla(event,${i})">
       <td class="tl-no" title="Sürükleyerek satırı başka bir sırayı taşıyın">
         <span class="tl-grip">&#8942;&#8942;</span>${i+1}</td>
@@ -52927,7 +52945,8 @@ function renderIhtiyacList(){
       <!-- KOD ONDE (kullanici istegi): belge kodu satirin basligidir, siparis icin yazilan ad
            hemen altinda kucuk ve soluk durur. Kodu olmayan eski liste adiyla baslar (ihtAdGoster). -->
       <td><span class="iht-ad">${x.kod?`<span class="iht-kod-bas">${esc(x.kod)}</span>`:esc(ihtAdGoster(x,'(adsız liste)'))}<span class="iht-durum ${tamam?'tamam':'acik'}" style="margin-left:7px">${tamam?'TAMAM':'AÇIK'}</span>${
-        x.siparisGonderildi?'<span class="iht-durum gonderildi" style="margin-left:4px" title="Bu listenin siparişi gönderildi">GÖNDERİLDİ</span>':''}
+        x.siparisGonderildi?'<span class="iht-durum gonderildi" style="margin-left:4px" title="Bu listenin siparişi gönderildi">GÖNDERİLDİ</span>':''}${
+        ihtImalat(x)?`<span class="iht-durum imalat" style="margin-left:4px" title="İmalat ihtiyacı - şartnameye bağlı değil. Satın alma aktivitesi: ${esc(ihtAktivite(x))}">İMALAT</span>`:''}
         ${x.kod&&x.ad?`<span class="iht-ad-alt">${esc(x.ad)}</span>`:''}
         <i>${ihtIstenenFirmaAd(x)?`<span title="İstenen firma: ${esc(ihtIstenenFirmaAd(x))}">&#8594; ${esc(ihtIstenenFirmaKisa(x))}</span> · `:''}${ihtSartlar(x).length?`<span class="iht-kod" title="Şartname: ${esc(ihtSartlar(x).join(', '))}">${esc(ihtSartOzet(x))}</span> · `:''}${esc(x.olusturan?kisiAd(x.olusturan):'-')}${ihtAciklamaHtml(x,q)}</i></span></td>
       <td class="t-meta">${esc(fmtDate(x.tarih))}</td>
@@ -53078,7 +53097,9 @@ function ihtSetDurum(v){ if(!_IHT)return; _IHT.durum=(v==='tamam')?'tamam':'acik
    formu gibi "listede yok" diye eleseydik o kullanici listeyi acip kaydettiginde
    secim yok olurdu. Listede bulunmayan kod isaretiyle secili gorunur; kaldirmak
    kullanicinin karari (Varsayilan Bina'daki "disarida" deseni). */
-function ihtSartlar(x){ const s=x&&x.sartlar; return Array.isArray(s)?s.filter(Boolean):[]; }
+// IMALAT listesinde sartname yoktur: tek erisim noktasi burasi oldugu icin suzgec, cikti ve
+// kayit hep birlikte "secim yok" gorur (kayitta duran eski secim Kaydet'te silinir)
+function ihtSartlar(x){ if(ihtImalat(x)) return []; const s=x&&x.sartlar; return Array.isArray(s)?s.filter(Boolean):[]; }
 function ihtSartListesi(x){
   const liste=nordSartGrupListesi((x&&x.bina)||'');
   const bilinen=new Set(liste.map(it=>it.g));
@@ -53131,6 +53152,11 @@ function ihtIstenenFirmaHucre(x){
     </select></div>`;
 }
 function ihtSartHucre(x){
+  /* IMALAT: Sartname hucresinin YERINI satin alma aktivitesi alir - dort alanli izgara bozulmaz */
+  if(ihtImalat(x)) return `<div class="frow"><label>Satın Alma Aktivitesi<span class="bbal" tabindex="0">B<span>Satın Alma Excel'inde her satırın Aktivite sütununa yazılır. İmalat ihtiyacı şartnameye bağlı olmadığı için Proje Kodu ve Analog boş gider - ERP bunları yalnızca PROJE MALZEMESI için zorunlu tutar.</span></span></label>
+    <select onchange="ihtSet('aktivite',this.value)">
+      ${IHT_AKTIVITELER.map(a=>`<option ${ihtAktivite(x)===a?'selected':''}>${esc(a)}</option>`).join('')}
+    </select></div>`;
   const etiket=`<label>Şartname<span class="bbal" tabindex="0">B<span>Seçilirse Kütüphaneden Ekle yalnızca bu şartnamelerin ürünlerini gösterir. PDF ve Excel YALNIZCA burada seçilen kodları yazar - ürünlerin geçtiği diğer şartnameler çıktıya girmez.</span></span></label>`;
   /* Kilitliyken Coklu anahtari da (pasif) gorunur: tek secim kutusunu goren kullanici
      coklu secimin var oldugunu bina secmeden de bilsin. */
@@ -53212,7 +53238,15 @@ function renderIhtiyacForm(){
             <option value="tamam" ${x.durum==='tamam'?'selected':''}>Tamamlandı</option>
           </select></div>
       </div>
-      <div class="tut-grid hizali dort" style="margin-top:16px">
+      <div class="iht-tur-sira">
+        <span class="iht-tur-et">Liste Türü</span>
+        <div class="iht-seg">
+          <button type="button" class="${ihtImalat(x)?'':'on'}" onclick="ihtSetTur('')" title="Şartnameye bağlı proje malzemesi - her satır bir binanın bir katına gider">Proje Malzemesi</button>
+          <button type="button" class="${ihtImalat(x)?'on':''}" onclick="ihtSetTur('imalat')" title="İmalat için gereken sarf ve el aletleri - şartnameye bağlanmaz, bina/kat zorunlu değildir">İmalat İhtiyacı</button>
+        </div>
+        <span class="t-meta">${ihtImalat(x)?'Şartnameye bağlanmaz; bina isteğe bağlı seçilir, kat zorunlu değildir.':'Şartnameye bağlanabilir; her satır için bina ve kat beklenir.'}</span>
+      </div>
+      <div class="tut-grid hizali dort" style="margin-top:12px">
         <div class="frow"><label>Firma<span class="bbal" tabindex="0">B<span>Listeyi açan firma. ${ihtFirmaIpucu(x)}</span></span></label>
           <select onchange="ihtSet('firmaId',this.value);render()">
             <option value="">- seçilmedi -</option>
@@ -53227,7 +53261,7 @@ function renderIhtiyacForm(){
           </select></div>
         ${ihtSartHucre(x)}
       </div>
-      ${(x.bina&&x.sartCoklu)?ihtSartCokluHtml(x):''}
+      ${(x.bina&&x.sartCoklu&&!ihtImalat(x))?ihtSartCokluHtml(x):''}
       <div class="frow" style="margin:14px 0 0"><label>Açıklama</label>
         <input value="${esc(x.aciklama||'')}" placeholder="isteğe bağlı - listeyi açan not" onchange="ihtSet('aciklama',this.value.trim())"></div>
       ${hedefler?`<div class="iht-hedefler">${hedefler}</div>`:''}
@@ -55392,6 +55426,9 @@ async function saveIhtiyac(){ if(_ihtKaydediyor) return;   // cift tik: ikinci k
   // sartname: tek kipte en fazla bir kod; binasiz secim olmaz (kodlar binaya ait, arayuz de kilitli)
   _IHT.sartCoklu=!!_IHT.sartCoklu;
   _IHT.sartlar=_IHT.bina?ihtSartlar(_IHT).slice(0,_IHT.sartCoklu?undefined:1):[];
+  // liste turu: imalatta aktivite her zaman listedeki bir degerdir; proje listesinde alan tutulmaz
+  if(ihtImalat(_IHT)){ _IHT.tur='imalat'; _IHT.aktivite=ihtAktivite(_IHT); _IHT.sartCoklu=false; }
+  else { delete _IHT.tur; delete _IHT.aktivite; }
   // istenen firmanin ad kopyasi her kayitta TAZELENIR (Sirketler'de unvan degismis olabilir);
   // kayit bulunamazsa eldeki kopya kalir - bkz. ihtIstenenFirmaAd
   _IHT.istenenFirmaId=_IHT.istenenFirmaId||'';
@@ -55586,7 +55623,13 @@ function exportIhtiyacXlsx(id){
      Urun Kodu BOS birakilir (ERP kodu kendi uretir, uretici kodu oraya yazilirsa
      yanlis urunle eslesebilir); uretici kodu ve marka Not sutununa yazilir.
    - Birim sablonun listesindeki yazima cevrilir (ADET -> adet, MT -> metre...).
-   - Sablon en fazla 50 kalem alir: fazlasi 50'ser satirlik AYRI dosyalara bolunur. */
+   - Sablon en fazla 50 kalem alir: fazlasi 50'ser satirlik AYRI dosyalara bolunur.
+   - AKTIVITE listenin turunden gelir. PROJE MALZEMESI listesi: sablonun ilk aktivitesi +
+     Proje Kodu (secili sartnameler); Analog (Evet/Hayir) bizde tutulmadigi icin bos gider,
+     ERP formunda doldurulur. IMALAT IHTIYACI listesi (bkz. ihtImalat): listede secilen gider
+     aktivitesi yazilir, Proje Kodu ve Analog BOS kalir - ERP ikisini yalnizca PROJE
+     MALZEMESI icin zorunlu tuttugundan dosya duzeltmesiz yuklenir. Imalat listesinde binasi
+     bos satir listenin Varsayilan Bina'sini alir. */
 const IHT_TALEP_SABLON='/talep_sablonu.xlsx';
 const IHT_TALEP_ILK=7, IHT_TALEP_MAX=50;   // kalem satirlari 7..56
 let _ihtTalepSablon=null;                  // indirilen sablon (Uint8Array) - oturum boyunca saklanir
@@ -55653,13 +55696,19 @@ async function exportIhtiyacTalepXlsx(id){
       if(!b) taninmayan.add(String(v).trim());
       return b||String(v).trim().toLocaleLowerCase('tr'); };
     const secSart=new Set(ihtSartlar(x));
+    const imalat=ihtImalat(x);
+    const aktKat=new Map(S.aktiviteler.map(a=>[ihtTalepKat(a),a]));
+    // sablondaki yazimiyla (acilir listeyle birebir); sablonda yoksa kullanici uyarilir
+    const aktivite=imalat?(aktKat.get(ihtTalepKat(ihtAktivite(x)))||''):(S.aktiviteler[0]||'');
+    if(imalat&&!aktivite) throw new Error('şablonun Aktivite listesinde "'+ihtAktivite(x)+'" yok');
+    const satirBina=l=>String(l.bina||'').trim()||(imalat?String(x.bina||'').trim():'');
     // ayni urun + ayni bina -> tek satir (ilk gorulme sirasi korunur)
     const sira=[], harita=new Map(); let eslesen=0;
     ls.forEach(l=>{
       const k=ihtPdfKunye(l);
-      const a=(l.matId?'k|@|'+(l.matSrc||'')+'|@|'+l.matId:'e|@|'+norm(k.kod||'')+'|@|'+norm(k.ad||''))+'|@|'+norm(l.bina||'');
+      const a=(l.matId?'k|@|'+(l.matSrc||'')+'|@|'+l.matId:'e|@|'+norm(k.kod||'')+'|@|'+norm(k.ad||''))+'|@|'+norm(satirBina(l));
       let g=harita.get(a);
-      if(!g){ g={k,l,qty:0,notlar:[],kodlar:[]}; harita.set(a,g); sira.push(g); }
+      if(!g){ g={k,l,bina:satirBina(l),qty:0,notlar:[],kodlar:[]}; harita.set(a,g); sira.push(g); }
       g.qty+=ihtSayi(l.qty);
       const n=String(l.not||'').trim(); if(n&&!g.notlar.includes(n)) g.notlar.push(n);
       if(secSart.size) ihtSatirSartKodlari(l).forEach(c=>{ if(secSart.has(c)&&!g.kodlar.includes(c)) g.kodlar.push(c); });
@@ -55670,9 +55719,9 @@ async function exportIhtiyacTalepXlsx(id){
       if(erp) eslesen++;
       const marka=(k.marka||[]).join(', ');
       const notu=[(!erp&&k.kod)?'Kod: '+k.kod:'', marka?'Marka: '+marka:'', ...g.notlar].filter(Boolean).join(' · ');
-      const bina=String(g.l.bina||'').trim();
+      const bina=g.bina;
       return [erp?erp.ad:(k.ad||''), erp?erp.kod:'', Math.round(g.qty*1000)/1000, birim(k.birim||g.l.birim),
-        S.aktiviteler[0]||'', binaKat.get(ihtTalepKat(bina))||bina, g.kodlar.join(', '), notu];
+        aktivite, binaKat.get(ihtTalepKat(bina))||bina, imalat?'':g.kodlar.join(', '), notu];
     });
     const parcalar=[]; for(let i=0;i<satirlar.length;i+=IHT_TALEP_MAX) parcalar.push(satirlar.slice(i,i+IHT_TALEP_MAX));
     /* TALEP BASLIGI = LISTE KODU (BY-LST-06112026): ERP'de talep bu kodla aranir, bizdeki
