@@ -3910,6 +3910,10 @@ td.dup-hl{background:#f0a02016;box-shadow:inset 0 0 0 1px #f0a02045;color:var(--
 .gy-kunye:hover:not(:disabled){border-color:var(--dim);color:var(--ink)}
 .gy-kunye.on{background:var(--primary);border-color:var(--primary);color:#fff;cursor:default}
 .gy-kunye i{font-style:normal;opacity:.75;font-weight:600}
+.gy-kunye-grup{display:inline-flex;flex-wrap:wrap;gap:4px;padding:2px;border:1px solid var(--line);border-radius:22px;max-width:100%}
+.gy-kunye.firma{color:var(--ink)}
+.gy-kunye.firma.on{color:#fff}
+.gy-kunye.acik{border-color:var(--primary);color:var(--primary)}
 .gy-kunye.ekle{border-style:dashed;color:var(--primary);border-color:color-mix(in srgb,var(--primary) 45%,transparent)}
 .gy-kunye.ekle:hover{background:color-mix(in srgb,var(--primary) 10%,transparent)}
 /* Baslik sirasini degistirme. Sessiz durur: cerceve yok, renk yok - kutunun
@@ -12230,7 +12234,7 @@ function openGunlukYazi(tarih,id){
       </div>
       <div class="frow" style="margin:14px 0 0">
         <label>Metin <span class="t-meta">(kopyalanacak hali)</span>
-          <span class="gy-sekme"><button id="gySekmeFirma" class="on" onclick="gySekme('firma')">Bu firma</button><button id="gySekmeGun" onclick="gySekme('gun')">Günün tamamı</button>${dz?`<button class="oku" onclick="gyOkuAc()" title="Hazır bir yazıyı yapıştırıp forma dokun">Metinden oku</button>`:''}</span></label>
+          <span class="gy-sekme"><button id="gySekmeForm"${_GYSEKME==='form'?' class="on"':''} title="Yalnızca açık olan form (bu bina ya da Genel saha)" onclick="gySekme('form')">Bu form</button><button id="gySekmeFirma"${_GYSEKME==='firma'?' class="on"':''} title="Firmanın o günkü tüm formları tek metinde" onclick="gySekme('firma')">Bu firma</button><button id="gySekmeGun"${_GYSEKME==='gun'?' class="on"':''} onclick="gySekme('gun')">Günün tamamı</button>${dz?`<button class="oku" onclick="gyOkuAc()" title="Hazır bir yazıyı yapıştırıp forma dokun">Metinden oku</button>`:''}</span></label>
         <pre id="gyOnizle" class="gy-onizle"></pre></div>
     </div>
     <div class="modal-foot">
@@ -12248,7 +12252,7 @@ function openGunlukYazi(tarih,id){
      degistirdikten sonra disa tiklamak degisiklikleri sessizce dusuruyordu. */
   setModalGuard(()=>!!_GY&&(gyKayitli(_GY.id)||gyToplam(gyEldeki())>0));
 }
-function gyKapat(){ _GY=null; _GYT=null; _GYKUYRUK=[]; closeModal(); }
+function gyKapat(){ _GY=null; _GYT=null; _GYKUYRUK=[]; _GYSEKME='form'; closeModal(); }
 /* BINA FORMUNDAN GENEL FORMA: firmanin o gunku Genel yazisi varsa o acilir, yoksa ayni
    firmayla bos bir Genel yazi baslatilir. Eldeki formda kaydedilmemis sayi varsa once
    kayit istenir - gecis formu yeniden kurdugu icin girilenler sessizce dusmesin. */
@@ -12280,13 +12284,20 @@ function gyTazele(){
   const el=gyEldeki();
   const firmaninki=gyFirmaninGunu(el);          // ayni firmanin o gunku tum binalari
   const firmaToplam=firmaninki.reduce((s,y)=>s+gyToplam(y),0);
-  const b=document.getElementById('gyToplam'); if(b) b.textContent=firmaToplam;
+  /* GORUNEN TOPLAM VE METIN SECILI KAPSAMA UYAR (bkz. _GYSEKME): 'form' -> yalniz acik
+     form (Genel saha 10), 'firma'/'gun' -> firmanin tum formlari (72). Eskiden form
+     hangisi olursa olsun firma toplami gorunuyordu; Genel saha formunda 72 yaziyordu. */
+  const cok=firmaninki.length>1, tekForm=_GYSEKME==='form';
+  const kapsam=tekForm?[el]:firmaninki;
+  const b=document.getElementById('gyToplam'); if(b) b.textContent=tekForm?gyToplam(el):firmaToplam;
   const n=document.getElementById('gyToplamOto');
-  if(n) n.textContent = firmaninki.length>1 ? ' · hesaplanan (bu firmanın '+firmaninki.length+' binası)' : ' · hesaplanan';
+  if(n) n.textContent = !cok ? ' · hesaplanan'
+    : tekForm ? ' · hesaplanan - yalnız '+gyFormAdi(el)+' (firma toplamı '+firmaToplam+')'
+    : ' · hesaplanan (bu firmanın '+firmaninki.length+' formu)';
   /* Fark FIRMA duzeyinde bakilir: TOP-ИТО firmanin toplamidir, tek binanin degil.
      Iki binali bir yazida (ornek: UKS 52 + UKU 23 = 75, kagitta 73) bina basina
      karsilastirmak yaniltirdi. */
-  if(n&&_GY.geceVar) n.textContent+=' · gece '+firmaninki.reduce((s,y)=>s+gyGeceToplam(y),0)+' kişi';
+  if(n&&_GY.geceVar) n.textContent+=' · gece '+kapsam.reduce((s,y)=>s+gyGeceToplam(y),0)+' kişi';
   const saha=gySahaToplam(el), fark=saha==null?0:saha-firmaToplam;
   const u=document.getElementById('gyFarkUyari');
   if(u){
@@ -12296,34 +12307,61 @@ function gyTazele(){
       +' — fark '+(fark>0?'+':'')+fark+'. Metne hesaplanan yazılır; satırları kontrol edin.';
   }
   const o=document.getElementById('gyOnizle');
-  if(o) o.textContent = _GYSEKME==='gun' ? gyGunMetni(el.tarih,el) : gyFirmaMetni(firmaninki);
+  if(o) o.textContent = _GYSEKME==='gun' ? gyGunMetni(el.tarih,el) : gyFirmaMetni(kapsam);
   (el.gruplar||[]).forEach((g,i)=>{ const k=document.getElementById('gyGT'+i); if(k) k.textContent=gyGrupToplam(g)+' gündüz'+(_GY.geceVar?' / '+gyGrupGeceToplam(g)+' gece':''); });
 }
 function gySetToplam(v){ if(!_GY) return; _GY.toplamElle=String(v||'').trim(); gyTazele(); }
-// onizleme sekmesi: bu firmanin bolumu mu, gunun tamami mi (kopyalanan da budur)
-let _GYSEKME='firma';
+/* KAPSAM: onizleme, TOP ve "Metni Kopyala" neyi gostersin.
+   'form'  -> yalnizca ACIK form (bir bina ya da Genel saha)  - form cipine basinca
+   'firma' -> firmanin o gunku TUM formlari tek metinde        - firma cipine basinca
+   'gun'   -> o gune yazan tum firmalar */
+let _GYSEKME='form';
 function gySekme(k){
   _GYSEKME=k;
-  const f=document.getElementById('gySekmeFirma'), g=document.getElementById('gySekmeGun');
-  if(f) f.className=k==='firma'?'on':''; if(g) g.className=k==='gun'?'on':'';
+  [['gySekmeForm','form'],['gySekmeFirma','firma'],['gySekmeGun','gun']].forEach(([id,v])=>{
+    const e=document.getElementById(id); if(e) e.className=k===v?'on':''; });
+  const s=document.getElementById('gyKunyeler'); if(s&&_GY) s.innerHTML=gyKunyelerHtml();
   gyTazele();
 }
-/* GUNUN KUNYE SERIDI: o gune yazilmis tum firmalar + "+ Firma". Ayni gunde
-   BYKARA/00UYB ve YUEM/00UKS gibi birden cok yazi olur; buradan gecis yapilir. */
+// formun kisa adi: bina kodu, bina yoksa "Genel saha"
+function gyFormAdi(y){ return String((y&&y.bina)||'').trim()||(gyAyrimVar()?'Genel saha':'binasız'); }
+/* GUNUN KUNYE SERIDI: o gune yazilmis tum firmalar + "+ Firma". Bir firmanin birden cok
+   formu varsa (Genel saha + 00UYB) AYNI KUTUDA durur: basta FIRMA cipi (tumu, 72), ardinda
+   form cipleri (Genel saha 10, 00UYB 62). Firma cipi tum firmayi, form cipi yalniz o formu
+   gosterir. Tek formlu firma eskisi gibi tek ciptir. */
 function gyKunyelerHtml(){
-  const gun=gyGun(_GY.tarih), kayitli=gyKayitli(_GY.id);
-  const cip=(etiket,sayi,secili,tik,baslik)=>`<button class="gy-kunye${secili?' on':''}" title="${esc(baslik||'')}"${tik?` onclick="${tik}"`:' disabled'}>${esc(etiket)}<i>${esc(sayi)}</i></button>`;
-  const yer=y=>y.bina?' · '+y.bina:(gyAyrimVar()?' · Genel saha':'');
-  let s=gun.map(y=>cip((y.firma||'(firmasız)')+yer(y), gyToplam(y),
-      y.id===_GY.id, y.id===_GY.id?'':`gyKunyeAc('${y.id}')`, 'Bu firmanın yazısına geç')).join('');
-  if(!kayitli) s+=cip((_GY.firma||'(firma seçilmedi)')+yer(_GY),'yeni',true,'','Henüz kaydedilmedi');
+  const el=gyEldeki(), kayitli=gyKayitli(_GY.id);
+  const liste=gyGun(_GY.tarih).filter(y=>y.id!==_GY.id); liste.push(el);
+  const firmalar=new Map();
+  liste.forEach(y=>{ const k=gyFirmaAnahtar(y); if(!firmalar.has(k)) firmalar.set(k,[]); firmalar.get(k).push(y); });
+  const cip=(cls,etiket,sayi,tik,baslik)=>`<button class="gy-kunye${cls}" title="${esc(baslik||'')}"${tik?` onclick="${tik}"`:' disabled'}>${esc(etiket)}<i>${esc(sayi)}</i></button>`;
+  const sayi=y=>y.id===_GY.id&&!kayitli?'yeni':gyToplam(y);
+  const ad=l=>l[0].firma||(l[0].id===_GY.id&&!kayitli?'(firma seçilmedi)':'(firmasız)');
+  const firmaMod=_GYSEKME==='firma';
+  let s=[...firmalar.values()]
+    .sort((a,b)=>String(a[0].firma||'').localeCompare(String(b[0].firma||''),'tr'))
+    .map(l=>{
+      l.sort((a,b)=>String(a.bina||'').localeCompare(String(b.bina||''),'tr'));
+      const bizim=l.some(y=>y.id===_GY.id);
+      if(l.length===1){ const y=l[0];
+        return cip(bizim?' on':'', ad(l)+(y.bina||gyAyrimVar()?' · '+gyFormAdi(y):''), sayi(y),
+          bizim?'':`gyKunyeAc('${y.id}','form')`, bizim?'Açık olan yazı':'Bu firmanın yazısına geç'); }
+      const firmaCip=cip(' firma'+(bizim&&firmaMod?' on':''), ad(l), l.reduce((t,y)=>t+gyToplam(y),0),
+        bizim?(firmaMod?'':`gySekme('firma')`):`gyKunyeAc('${l[0].id}','firma')`,
+        'Firmanın tümü: '+l.length+' form tek metinde');
+      const formlar=l.map(y=>{ const acik=y.id===_GY.id;
+        return cip(acik?(firmaMod?' acik':' on'):'', gyFormAdi(y), sayi(y),
+          acik?(firmaMod?`gySekme('form')`:''):`gyKunyeAc('${y.id}','form')`,
+          'Yalnızca '+gyFormAdi(y)+' formu'); }).join('');
+      return `<span class="gy-kunye-grup">${firmaCip}${formlar}</span>`;
+    }).join('');
   if(gyDuzenlenebilir()) s+=`<button class="gy-kunye ekle" title="Aynı güne başka bir firma için yazı ekle" onclick="gyYeniFirma()">+ Firma</button>`;
   return s;
 }
-function gyKunyeAc(id){
+function gyKunyeAc(id,sekme){
   if(!gyKayitli(_GY.id)&&gyToplam(gyEldeki())>0
-    &&!confirm('Başka bir firmanın yazısına geçilecek.\n\nHENÜZ KAYDEDİLMEMİŞ satırlarınız kaybolur. Devam edilsin mi?')) return;
-  const t=_GY.tarih; _GY=null; closeModal(); openGunlukYazi(t,id);
+    &&!confirm('Başka bir yazıya geçilecek.\n\nHENÜZ KAYDEDİLMEMİŞ satırlarınız kaybolur. Devam edilsin mi?')) return;
+  const t=_GY.tarih; _GY=null; closeModal(); if(sekme) _GYSEKME=sekme; openGunlukYazi(t,id);
 }
 // ayni gune ikinci firma: eldeki yazi kaydedilmemisse once o istenir
 function gyYeniFirma(){
@@ -12796,8 +12834,8 @@ function gyKopyala(){
   if(!_GY) return;
   const el=gyEldeki();
   if(!gyToplam(el)){ toast('Önce kişi sayılarını girin','err'); return; }
-  const metin=_GYSEKME==='gun'?gyGunMetni(el.tarih,el):gyFirmaMetni(gyFirmaninGunu(el));
-  copyText(metin,_GYSEKME==='gun'?'Günün tamamı':'Firma yazısı');
+  const metin=_GYSEKME==='gun'?gyGunMetni(el.tarih,el):gyFirmaMetni(_GYSEKME==='form'?[el]:gyFirmaninGunu(el));
+  copyText(metin,_GYSEKME==='gun'?'Günün tamamı':_GYSEKME==='form'?gyFormAdi(el)+' yazısı':'Firma yazısı');
 }
 
 /* CIFT KAYIT KORUMASI + ISLEM PERDESI (bkz. saveMaterial): sunucu yazimi surerken ikinci
