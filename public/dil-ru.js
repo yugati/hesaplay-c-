@@ -4903,6 +4903,7 @@ window.DIL_RU={
   "Künye & Hareketler":"Карточка и движения",
   "Künye açılamadı":"Не удалось открыть карточку",
   "Künye güncellendi":"Карточка обновлена",
+  "Künye güncelleniyor":"Карточка обновляется",
   "Künye silindi":"Карточка удалена",
   "künye yok":"нет карточки",
   "Künyeye Dön":"К карточке",

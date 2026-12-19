@@ -40854,11 +40854,13 @@ function openAletLibModal(id){ if(!canEdit('alet')) return;
       <input id="k_img2Url" style="margin-top:7px" placeholder="veya resim linki: https://..." value="${x&&x.img2&&/^https?:/i.test(x.img2)?esc(x.img2):''}" onchange="setAletLibImgUrl2(this.value)"></div>
     ${x?(()=>{ const kul=DB.alet.items.filter(i=>i.libId===x.id).length;
       return kul?`<p style="font-size:11px;color:var(--dim);font-family:var(--mono)">Bu künye ${kul} alet kaydında kullanılıyor. Değişiklik hepsini etkiler.</p>`:''; })():''}
-  </div><div class="modal-foot"><button class="btn btn-ghost" onclick="aletLibModalClose()">İptal</button><button class="btn btn-add" onclick="saveAletLib(${x?`'${x.id}'`:'null'})">Kaydet</button></div></div></div>`;
+  </div><div class="modal-foot"><button class="btn btn-ghost" onclick="aletLibModalClose()">İptal</button><button class="btn btn-add" id="k_kaydet" onclick="saveAletLib(${x?`'${x.id}'`:'null'})">Kaydet</button></div></div></div>`;
   document.body.insertAdjacentHTML('beforeend',html);
   setModalGuard(()=>formDoluMu(['k_kod','k_grup','k_ad','k_marka','k_barkod','k_renk','k_olcu','k_agirlik','k_madde','k_note','k_imgUrl','k_img2Url'],modalImg||modalImg2),aletLibModalClose);
 }
-async function saveAletLib(id){ if(!guard('define',{bina:PBINA}))return;
+let _aletLibKaydediyor=false;
+async function saveAletLib(id){ if(_aletLibKaydediyor) return;   // cift tik: ikinci kayit olmasin
+  if(!guard('define',{bina:PBINA}))return;
   const g=i=>document.getElementById(i).value.trim();
   const ad=g('k_ad'); if(!ad){toast("Malzeme adı zorunlu","err");return;}
   const agirlikRaw=g('k_agirlik');
@@ -40877,11 +40879,23 @@ async function saveAletLib(id){ if(!guard('define',{bina:PBINA}))return;
     renk:g('k_renk'),olcu:g('k_olcu'),agirlik:agirlikRaw!==''?Number(agirlikRaw):null,madde:g('k_madde'),
     note:g('k_note'),img:modalImg,img2:modalImg2,ozellik:ozR.oz};
   let entity;
+  /* ISLEM PERDESI (bkz. wperdeAc, saveLib ile ayni kalip): tek istek, olculebilir
+     ilerleme yok (belirsiz); gecikme 250: hizli biten kayitta perde hic gorunmez.
+     Hata olursa pencere ve girilenler yerinde kalir. */
+  let _wpBitis='Kaydedilemedi';
+  _aletLibKaydediyor=true;
+  const _ac=btnBekle(document.getElementById('k_kaydet'),'Kaydediliyor...');
+  wperdeAc(id?'Künye güncelleniyor':'Kütüphaneye ekleniyor',{gecikme:250,belirsiz:true,
+    alt:(kod?kod+' · ':'')+ad+' sunucuya yazılıyor - sayfayı kapatmayın'});
+  try{
   if(id){ const x=aletLib().find(i=>i.id===id); entity={...x,...data};
     await sbUpdateAletLibItem(id,entity); Object.assign(x,data);
   } else { entity={id:uid(),...data};
     await sbInsertAletLibItem(entity); aletLib().push(entity);
   }
+  _wpBitis=id?'Künye güncellendi':'Kütüphaneye eklendi';
+  } catch(err){ console.error('saveAletLib',err); toast('Kaydedilemedi: '+((err&&err.message)||err),'err'); return; }
+  finally{ _aletLibKaydediyor=false; _ac(); wperdeKapat(_wpBitis); }
   const cb=window._afterAletLibSave, ret=window._aletLibReturn;
   window._afterAletLibSave=null; window._aletLibReturn=null;
   closeModal();
