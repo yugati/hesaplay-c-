@@ -5764,12 +5764,19 @@ datalist{display:none}
    Tutamac SIRA hucresidir, satirin TAMAMI degil: satiri suruklenebilir
    yapsaydik kutularin icinde metin secmek surukleme baslatirdi ve alanlar
    duzenlenemez hale gelirdi. */
-.iht-lines .tl-no{width:44px;cursor:grab;user-select:none}
-.iht-lines .tl-no:active{cursor:grabbing}
-.iht-lines .tl-grip{display:block;font-size:8px;line-height:1;letter-spacing:1.5px;
-  color:var(--line);margin-bottom:3px}
-.iht-lines tr:hover .tl-grip{color:var(--dim)}
-.iht-lines tr.suruklenen td{opacity:.35}
+.iht-lines tbody td{cursor:grab}
+/* touch-action:none yalniz tutamakta: dokunmatikte satirin geri kalani sayfayi
+   kaydirmaya devam eder, surukleme SIRA hucresinden baslar */
+.iht-lines .tl-no{width:44px;cursor:grab;user-select:none;touch-action:none}
+.iht-lines .tl-grip{display:block;font-size:10px;line-height:1;letter-spacing:1.5px;
+  color:var(--dim);margin-bottom:3px}
+.iht-lines tr:hover .tl-grip{color:var(--primary)}
+/* TUTULAN SATIR imlecle birlikte kayar (translateY, JS verir). Hucreler opak:
+   yoksa altindan gecen satirlar icinden gorunur. */
+.iht-lines tr.suruklenen{position:relative;z-index:3}
+.iht-lines tr.suruklenen td{background:color-mix(in srgb,var(--primary) 10%,var(--panel2));
+  box-shadow:inset 0 1px 0 var(--primary),inset 0 -1px 0 var(--primary)}
+body.iht-surukluyor,body.iht-surukluyor *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
 /* birakma noktasi: satirin USTUNE mi ALTINA mi girecegini gosterir.
    border yerine inset box-shadow: border satir yuksekligini degistirip
    surukleme sirasinda tablonun zipzip oynamasina yol aciyordu. */
@@ -52650,49 +52657,125 @@ function ihtHedefTemizle(){
   document.querySelectorAll('#ihtLinesBody tr.hedef-ust,#ihtLinesBody tr.hedef-alt')
     .forEach(tr=>tr.classList.remove('hedef-ust','hedef-alt'));
 }
-function ihtSurukleBasla(e,i){
-  _IHTDRAG=i;
-  /* dataTransfer olmadan Firefox surukleme baslatmaz; try icinde cunku bazi
-     ortamlarda (ornegin otomasyon) erisim engellenebiliyor - surukleme o
-     zaman da calismali. */
-  try{ e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',String(i)); }catch(_){}
-  const tr=e.target&&e.target.closest?e.target.closest('tr'):null;
-  if(tr) tr.classList.add('suruklenen');
+/* TUTUP TASIMA (pointer olaylari).
+   HTML5 drag&drop BIRAKILDI: dokunmatikte calismiyordu, yalnizca SIRA
+   hucresinden basliyordu ve satir yerinde durup soluklasiyordu - neyin
+   tasindigi belli olmuyordu. Simdi satir, kutu / dugme DISINDAKI herhangi bir
+   yerinden tutulur ve imlecle birlikte kayar. Kutularin ici haric tutulur:
+   yoksa metin secmek surukleme baslatirdi.
+   Dugum SAKLANMAZ, her adimda indeksten bulunur: surukleme sirasinda liste
+   baska bir nedenle yeniden cizilirse eldeki dugum belgeden kopmus olurdu. */
+function ihtTutBasla(e,i){
+  if(e.button!=null&&e.button!==0) return;
+  const t=e.target; if(!t||!t.closest) return;
+  if(t.closest('input,select,textarea,button,a,label')) return;
+  // dokunmatikte satirin geri kalani sayfayi kaydirir; tutamak SIRA hucresidir
+  if(e.pointerType==='touch'&&!t.closest('.tl-no')) return;
+  if(!_IHT||(_IHT.lines||[]).length<2) return;
+  ihtTutBitir(null);
+  _IHTDRAG={from:i,to:i,y0:e.clientY,y:e.clientY,pid:e.pointerId,aktif:false,dy:0,grab:0,raf:0,sc:null};
+  document.addEventListener('pointermove',ihtTutOynat,{passive:false});
+  document.addEventListener('pointerup',ihtTutBitir);
+  document.addEventListener('pointercancel',ihtTutIptal);
+  document.addEventListener('keydown',ihtTutTus,true);
 }
-function ihtSurukleUstunde(e,i){
-  if(_IHTDRAG===null) return;
-  e.preventDefault();                       // olmazsa tarayici birakmaya izin vermez
-  try{ e.dataTransfer.dropEffect='move'; }catch(_){}
-  /* dragleave KULLANILMIYOR: hucreden hucreye gecerken de tetiklendigi icin
-     isaret surekli sonup yaniyordu. Her dragover'da butun isaretler silinip
-     yalnizca gecerli satirinki konur. */
-  ihtHedefTemizle();
-  if(i===_IHTDRAG) return;
-  const tr=e.currentTarget, r=tr.getBoundingClientRect();
-  tr.classList.add(((e.clientY-r.top)<r.height/2)?'hedef-ust':'hedef-alt');
+function ihtTutSatir(){
+  const b=document.getElementById('ihtLinesBody');
+  return (b&&_IHTDRAG)?(b.children[_IHTDRAG.from]||null):null;
 }
-function ihtSurukleBirak(e,i){
-  if(_IHTDRAG===null) return;
+function ihtTutOynat(e){
+  const T=_IHTDRAG; if(!T||e.pointerId!==T.pid) return;
+  T.y=e.clientY;
+  if(!T.aktif){
+    // esik: tiklama (gorsel buyutme vb.) surukleme sayilmasin
+    if(Math.abs(T.y-T.y0)<5) return;
+    // odaktaki kutu ONCE birakilir: onchange listeyi yeniden cizebilir, satir ondan sonra aranir
+    try{ if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); }catch(_){}
+    const tr=ihtTutSatir(); if(!tr){ ihtTutIptal(); return; }
+    T.aktif=true;
+    T.grab=T.y0-tr.getBoundingClientRect().top;
+    tr.classList.add('suruklenen');
+    document.body.classList.add('iht-surukluyor');
+    try{ window.getSelection().removeAllRanges(); }catch(_){}
+    // kaydirilan kap: tablo sarmali yalniz yatay kayar, dikeyde kayan ilk atayi bul
+    let p=tr.parentElement;
+    while(p&&p!==document.body){
+      const oy=getComputedStyle(p).overflowY;
+      if((oy==='auto'||oy==='scroll')&&p.scrollHeight>p.clientHeight+1){ T.sc=p; break; }
+      p=p.parentElement;
+    }
+    T.raf=requestAnimationFrame(ihtTutKaydir);
+  }
   e.preventDefault();
-  const r=e.currentTarget.getBoundingClientRect();
-  const ust=(e.clientY-r.top)<r.height/2;
-  const from=_IHTDRAG;
-  /* Once EKLEME NOKTASI bulunur (ustune = i, altina = i+1), sonra bir duzeltme:
-     satir kendi yerinden cikinca kendisinden SONRAKI butun indeksler bir
-     kayar, bu yuzden asagi dogru tasimada hedef bir eksiltilir. */
-  let to=ust?i:i+1;
-  if(from<to) to--;
-  ihtSurukleBitir();
-  ihtSatirTasi(from,to);
+  ihtTutCiz();
 }
-function ihtSurukleBitir(){
-  _IHTDRAG=null;
+function ihtTutCiz(){
+  const T=_IHTDRAG; if(!T||!T.aktif) return;
+  const tr=ihtTutSatir(); if(!tr){ ihtTutIptal(); return; }
+  const rows=Array.prototype.slice.call(tr.parentElement.children);
+  const r=tr.getBoundingClientRect();
+  const taban=r.top-T.dy;                    // satirin kaydirilmamis ust kenari
+  const ilk=rows[0], sonR=rows[rows.length-1];
+  const ust=(ilk===tr)?taban:ilk.getBoundingClientRect().top;
+  const alt=(sonR===tr)?taban+r.height:sonR.getBoundingClientRect().bottom;
+  // tablo disina tasmasin: sarmal overflow'u disari cikan satiri kirpardi
+  T.dy=Math.max(ust-taban,Math.min(alt-r.height-taban,T.y-T.grab-taban));
+  tr.style.transform='translateY('+T.dy+'px)';
+  /* HEDEF: tutulan satirin ORTASI, oteki satirlarin ortasiyla kiyaslanir.
+     Ortasi yukarida kalan satir sayisi = satir cikarildiktan SONRAKI dizideki
+     yeri; ayrica indeks duzeltmesi gerekmez. */
+  const orta=taban+T.dy+r.height/2;
+  const diger=rows.filter(x=>x!==tr);
+  let to=0;
+  diger.forEach(x=>{ const q=x.getBoundingClientRect(); if(q.top+q.height/2<orta) to++; });
+  T.to=to;
   ihtHedefTemizle();
-  /* Suruklenen satir bu noktada YENIDEN CIZILMIS olabilir (birakma
-     ihtRenderLines cagirir), yani elimizdeki dugum artik belgede olmayabilir.
-     Bu yuzden dugum saklanmaz, sinif belgeden sorgulanarak temizlenir. */
+  if(to!==T.from){
+    if(to<diger.length) diger[to].classList.add('hedef-ust');
+    else diger[diger.length-1].classList.add('hedef-alt');
+  }
+}
+// kenara yaklasinca sayfa kendiliginden kayar - uzun listede tek harekette tasinabilsin
+function ihtTutKaydir(){
+  const T=_IHTDRAG; if(!T||!T.aktif) return;
+  let ust=0, alt=window.innerHeight;
+  if(T.sc){ const q=T.sc.getBoundingClientRect(); ust=Math.max(ust,q.top); alt=Math.min(alt,q.bottom); }
+  const PAY=70; let v=0;
+  if(T.y<ust+PAY) v=-Math.ceil((ust+PAY-T.y)/5);
+  else if(T.y>alt-PAY) v=Math.ceil((T.y-(alt-PAY))/5);
+  if(v){
+    v=Math.max(-24,Math.min(24,v));
+    if(T.sc) T.sc.scrollTop+=v; else window.scrollBy(0,v);
+    ihtTutCiz();
+  }
+  if(_IHTDRAG===T) T.raf=requestAnimationFrame(ihtTutKaydir);
+}
+function ihtTutTus(e){ if(e.key==='Escape'&&_IHTDRAG&&_IHTDRAG.aktif){ e.preventDefault(); ihtTutIptal(); } }
+function ihtTutIptal(e){
+  if(e&&_IHTDRAG&&e.pointerId!==_IHTDRAG.pid) return;
+  ihtTutBitir(null);
+}
+/* e=null -> iptal (tasima yapilmaz). */
+function ihtTutBitir(e){
+  const T=_IHTDRAG; if(!T) return;
+  if(e&&e.pointerId!==T.pid) return;
+  _IHTDRAG=null;
+  document.removeEventListener('pointermove',ihtTutOynat,{passive:false});
+  document.removeEventListener('pointerup',ihtTutBitir);
+  document.removeEventListener('pointercancel',ihtTutIptal);
+  document.removeEventListener('keydown',ihtTutTus,true);
+  if(T.raf) cancelAnimationFrame(T.raf);
+  if(!T.aktif) return;
+  document.body.classList.remove('iht-surukluyor');
+  ihtHedefTemizle();
   document.querySelectorAll('#ihtLinesBody tr.suruklenen')
-    .forEach(tr=>tr.classList.remove('suruklenen'));
+    .forEach(tr=>{ tr.classList.remove('suruklenen'); tr.style.transform=''; });
+  /* birakinca tarayici bir de "click" uretir (ornegin gorselin ustunde
+     birakildiysa buyutme acilirdi) - o tek tiklama yutulur */
+  const yut=ev=>{ ev.stopPropagation(); ev.preventDefault(); };
+  document.addEventListener('click',yut,true);
+  setTimeout(()=>document.removeEventListener('click',yut,true),0);
+  if(e&&T.to!==T.from) ihtSatirTasi(T.from,T.to);
 }
 
 /* BINA hucresi. Kayitta duran ama artik listede olmayan bina (pasife alinmis ya da
@@ -52736,11 +52819,10 @@ function ihtLineRows(){
     // uyari yalnizca DOLU satirda anlamli - hazir bekleyen bos satir sari boyanmasin
     const eksik=ihtDolu(l)&&!ihtHedefTam(l);
     const son=i===(_IHT.lines||[]).length-1;
-    return `<tr class="${eksik?'eksik':''}" ondragover="ihtSurukleUstunde(event,${i})" ondrop="ihtSurukleBirak(event,${i})">
-      <td class="tl-no" draggable="true" ondragstart="ihtSurukleBasla(event,${i})" ondragend="ihtSurukleBitir()"
-        title="Sürükleyerek satırı başka bir sırayı taşıyın">
+    return `<tr class="${eksik?'eksik':''}" onpointerdown="ihtTutBasla(event,${i})">
+      <td class="tl-no" title="Sürükleyerek satırı başka bir sırayı taşıyın">
         <span class="tl-grip">&#8942;&#8942;</span>${i+1}</td>
-      <td class="tl-img">${img?`<img class="tut-thumb" src="${esc(img)}" onclick="lightbox('${esc(img)}')" title="Kütüphanedeki fotoğraf">`
+      <td class="tl-img">${img?`<img class="tut-thumb" draggable="false" src="${esc(img)}" onclick="lightbox('${esc(img)}')" title="Kütüphanedeki fotoğraf">`
         :`<div class="tut-thumb-ph" title="Fotoğraf yok. Kütüphaneden seçilen ürünlerin fotoğrafı otomatik gelir."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15l-5-5L5 21M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><circle cx="9" cy="9" r="2"/></svg></div>`}</td>
       <td style="width:108px"><input value="${esc(l.code||'')}" placeholder="ürün kodu" onchange="ihtSetLine(${i},'code',this.value.trim())"></td>
       <td><input value="${esc(l.ad||'')}" placeholder="malzeme adı ve özelliği" onchange="ihtSetLine(${i},'ad',this.value.trim())">${(()=>{ const g=l.matId?gorAd(l):''; return (g&&g!==l.ad)?`<div class="t-meta" style="font-size:11px;margin-top:3px" title="Üst çubuktaki ad seçimine göre ekrandaki ad - kayıtlı ad kutudaki">${esc(g)}</div>`:''; })()}</td>
@@ -53160,7 +53242,7 @@ function renderIhtiyacForm(){
         <div><span>Toplam Kalem</span><b id="ihtTotKalem">${fmtNum(tt.kalem)}</b></div>
         <div><span>Toplam Miktar</span><b id="ihtTotMiktar">${fmtNum(tt.miktar)}</b></div>
       </div>
-      <p class="t-meta" style="margin-top:9px;font-size:11.5px">Satır sırasını <b>SIRA</b> sütunundan sürükleyerek ya da satır sonundaki ok düğmeleriyle değiştirebilirsiniz; çıktı ve Excel bu sıraya göre üretilir. Bina/kat boş bırakılan satırlar da kaydedilir - Excel'de o satırın hedef sütunları boş gider. Kat kırılımı tanımlı olmayan binalarda kat elle yazılır (Binalar ekranındaki Akış Görünümü'nden kat eklenince liste otomatik açılır). <b>Excel Motoru</b> tablodaki satırları kütüphane ürünleriyle eşleştirir (önce stok kodu, kod yoksa ad); eşleşmeleri onaylayınca satırlar buraya eklenir. <b>Şartname Kalanları</b> seçili şartnamenin her ürünü için kalan miktarı (hedef - alınan) getirir; işaretlediklerinizi listeye ekler.</p>
+      <p class="t-meta" style="margin-top:9px;font-size:11.5px">Satır sırasını satırı boş bir yerinden tutup sürükleyerek (dokunmatikte <b>SIRA</b> sütunundan) ya da satır sonundaki ok düğmeleriyle değiştirebilirsiniz; çıktı ve Excel bu sıraya göre üretilir. Bina/kat boş bırakılan satırlar da kaydedilir - Excel'de o satırın hedef sütunları boş gider. Kat kırılımı tanımlı olmayan binalarda kat elle yazılır (Binalar ekranındaki Akış Görünümü'nden kat eklenince liste otomatik açılır). <b>Excel Motoru</b> tablodaki satırları kütüphane ürünleriyle eşleştirir (önce stok kodu, kod yoksa ad); eşleşmeleri onaylayınca satırlar buraya eklenir. <b>Şartname Kalanları</b> seçili şartnamenin her ürünü için kalan miktarı (hedef - alınan) getirir; işaretlediklerinizi listeye ekler.</p>
     </div>
 
     <div class="kata-page-foot">
