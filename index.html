@@ -11576,7 +11576,13 @@ function gyGun(tarih){ return gyAll().filter(y=>y.tarih===tarih)
 // firma anahtari: sirket id'si varsa o, yoksa serbest ad (silinmis sirketli eski kayitlar)
 function gyFirmaAnahtar(y){
   const id=String((y&&y.firmaId)||'');
-  return (id&&id!=='__mevcut'&&id!=='__new') ? 'id:'+id : 'ad:'+norm((y&&y.firma)||'');
+  if(id&&id!=='__mevcut'&&id!=='__new') return 'id:'+id;
+  /* id'siz kayit (metinden okunmus / eski): ad Sirketler'de TAM ad ya da KISA ad olarak
+     varsa o sirketin anahtarini alir. Yoksa ayni firmanin iki formu ("BYKARA" adli Genel
+     saha + sirkete bagli 00UYB) ayri firma sayilir, firma toplami ve metni bolunurdu. */
+  const ad=(y&&y.firma)||'';
+  const m=ad&&typeof gyFirmaEslesir==='function'?(DB.companies||[]).find(c=>c&&gyFirmaEslesir(c,ad)):null;
+  return m ? 'id:'+m.id : 'ad:'+norm(ad);
 }
 function gyBul(tarih,bina,anahtar){ return gyAll().find(y=>y.tarih===tarih
   && String(y.bina||'')===String(bina||'')
@@ -12228,7 +12234,7 @@ function openGunlukYazi(tarih,id){
           <input id="gy_toplam" type="number" min="0" step="1" value="${_GY.toplamElle===0||_GY.toplamElle?esc(_GY.toplamElle):''}" placeholder="-" oninput="gySetToplam(this.value)"${kilit}></label></div>
       <div id="gyFarkUyari" class="gy-fark hidden"></div>
       <div id="gyOku" class="gy-oku hidden">
-        <div class="gy-oku-h">Sahadan gelen yazıyı olduğu gibi yapıştırın — firma + tarih satırı, bina kodu ("00UYB [83]"), başlıklar, mahaller ("00UYB10R034 / 3"), odasız başlıklar ("KABLO MONT. / 16") ve TOPLAM satırı okunur. Kısaltılmış başlıklar ("KABLO MONT." = "KABLO MONTAJI") ortak listeden tanınır; köşeli parantezdeki bina toplamları yok sayılır.</div>
+        <div class="gy-oku-h"><b id="gyOkuKapsam"></b>Sahadan gelen yazıyı olduğu gibi yapıştırın — firma + tarih satırı, bina kodu ("00UYB [83]"), başlıklar, mahaller ("00UYB10R034 / 3"), odasız başlıklar ("KABLO MONT. / 16") ve TOPLAM satırı okunur. Kısaltılmış başlıklar ("KABLO MONT." = "KABLO MONTAJI") ortak listeden tanınır; köşeli parantezdeki bina toplamları yok sayılır.</div>
         <textarea id="gy_oku_metin" placeholder="BYKARA 09.12.2026 (GÜN-ДЕНЬ)&#10;00UYB [83]&#10;AYDINLATMA-ОСВЕЩЕНИЯ&#10;00UYB10R034 / 3&#10;00UYB10R035 / 3&#10;&#10;KABLO MONT.-МОНТ. КАБ. / 16&#10;&#10;GENEL SAHA-ОБЩ. ТЕР. / 6&#10;AMBAR-СКЛАД / 2&#10;&#10;TOPLAM-ИТОГО [91]"></textarea>
         <div class="gy-oku-btn"><button class="gy-satir-ekle" onclick="gyOkuAc()">Vazgeç</button><button class="btn btn-add" onclick="gyOkuUygula()">Oku</button></div>
       </div>
@@ -12321,6 +12327,7 @@ function gySekme(k){
   [['gySekmeForm','form'],['gySekmeFirma','firma'],['gySekmeGun','gun']].forEach(([id,v])=>{
     const e=document.getElementById(id); if(e) e.className=k===v?'on':''; });
   const s=document.getElementById('gyKunyeler'); if(s&&_GY) s.innerHTML=gyKunyelerHtml();
+  gyOkuKapsamYaz();
   gyTazele();
 }
 // formun kisa adi: bina kodu, bina yoksa "Genel saha"
@@ -12671,6 +12678,7 @@ function gyBinaDegis(v){
   const b=String(v||'').trim();
   if(b&&!canSeeBuilding(b)){ toast('Bu bina için yetkiniz yok','err'); const el=document.getElementById('gy_bina'); if(el) el.value=_GY.bina||''; return; }
   _GY.bina=b; if(_GYT){ _GYT.katlar=new Set(); _GYT.odalar=new Set(); }
+  gyOkuKapsamYaz();
   gyCiz();   // oda onerileri binaya bagli (tahmin paneli de katlari binadan alir)
 }
 /* Firma secimi: liste Sirketler'den gelir. "+ Yeni sirket..." secilirse ad kutusu
@@ -12696,7 +12704,14 @@ function gyYeniFirmaYaz(v){ if(!_GY) return; _GY.firma=String(v||'').trim(); gyC
 function gyOkuAc(){
   const k=document.getElementById('gyOku'); if(!k) return;
   k.classList.toggle('hidden');
-  if(!k.classList.contains('hidden')){ const t=document.getElementById('gy_oku_metin'); if(t){ t.value=''; t.focus(); } }
+  if(!k.classList.contains('hidden')){ gyOkuKapsamYaz(); const t=document.getElementById('gy_oku_metin'); if(t){ t.value=''; t.focus(); } }
+}
+// okuma kutusunun basinda: yapistirilan metinden NEYIN okunacagi (secili kapsama gore)
+function gyOkuKapsamYaz(){
+  const e=document.getElementById('gyOkuKapsam'); if(!e||!_GY) return;
+  e.textContent = _GYSEKME==='form'&&gyAyrimVar()
+    ? 'Yalnız '+gyFormAdi(_GY)+' bölümü okunur. '
+    : 'Firmanın tüm bölümleri okunur, formlar sırayla açılır. ';
 }
 function gyOkuUygula(){
   if(!_GY) return;
@@ -12712,6 +12727,25 @@ function gyOkuUygula(){
      sirket olusturma) tek yerde kalir, toplu ve sessiz yazma olmaz. */
   const ayrik=gyOkuBolumAyir(r.binalar);
   const bolumler=ayrik.length?ayrik:[{bina:'',gruplar:[]}];
+  /* KAPSAM (bkz. _GYSEKME): "Bu form" seciliyken metinden YALNIZCA acik formun bolumu
+     okunur (Genel saha formunda bina disi basliklar, 00UYB formunda 00UYB bolumu); oteki
+     bolumlere dokunulmaz, kuyruga da alinmaz. "Bu firma" / "Gunun tamami" secili iken
+     metnin TUM bolumleri okunur ve sirayla acilir. Istisna: henuz kaydedilmemis BOS bir
+     formda metinde acik formun bolumu yoksa tumu okunur - yeni gune ilk yapistirma. */
+  if(_GYSEKME==='form'&&gyAyrimVar()&&bolumler.length>1){
+    const genelF=gyGenelFormMu(), bn=norm(_GY.bina||'');
+    const benim=bolumler.find(b=>genelF?!!b.genel:(!b.genel&&norm(b.bina||'')===bn));
+    const ad=b=>b.bina||(b.genel?'Genel saha':'?');
+    if(benim){
+      const diger=bolumler.filter(b=>b!==benim).map(ad);
+      not.push('Yalnız '+gyFormAdi(_GY)+' bölümü okundu; '+diger.join(', ')+' atlandı - tümü için "Bu firma" seçip okuyun');
+      _GYKUYRUK=[];
+      gyOkuBolum({firma:r.firma,tarih:r.tarih,bina:benim.bina,genel:!!benim.genel,geceVar:r.geceVar,gruplar:benim.gruplar,top:null},not);
+      return;
+    }
+    if(gyKayitli(_GY.id)||gyToplam(gyEldeki())>0){
+      toast('Metinde '+gyFormAdi(_GY)+' bölümü yok ('+bolumler.map(ad).join(', ')+' var) - tümünü okumak için "Bu firma" seçin','err'); return; }
+  }
   const ilk=bolumler[0];
   _GYKUYRUK=bolumler.slice(1).map(b=>({firma:r.firma,tarih:r.tarih,bina:b.bina,genel:!!b.genel,geceVar:r.geceVar,gruplar:b.gruplar,top:null}));
   gyOkuBolum({firma:r.firma,tarih:r.tarih,bina:ilk.bina,genel:!!ilk.genel,geceVar:r.geceVar,gruplar:ilk.gruplar,top:r.top},not);
@@ -12743,8 +12777,8 @@ function gyOkuBolum(r,not){
     else not.push('"'+r.bina+'" binası için yetkiniz yok, bina değiştirilmedi');
   }
   if(r.firma){
-    const c=(DB.companies||[]).find(x=>x&&norm(x.ad)===norm(r.firma));
-    if(c){ _GY.firmaId=c.id; _GY.firma=c.ad||r.firma; }
+    const c=(DB.companies||[]).find(x=>x&&gyFirmaEslesir(x,r.firma));   // tam ad ya da kisa ad
+    if(c){ _GY.firmaId=c.id; _GY.firma=gyFirmaAdKisa(c)||r.firma; }
     else { _GY.firmaId='__mevcut'; _GY.firma=r.firma; not.push('"'+r.firma+'" Şirketler listesinde yok - ad korundu'); }
   }
   /* BASLIKLAR: once ortak listede aranir. Yoksa METINDEKI YERINE eklenir (bir

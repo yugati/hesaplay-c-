@@ -2004,6 +2004,7 @@ window.DIL_RU={
   "Bu filtreye uyan kayıt yok":"Нет записей под этот фильтр",
   "Bu firma":"Эта фирма",
   "Bu form":"Эта форма",
+  "Firmanın tüm bölümleri okunur, formlar sırayla açılır.":"Читаются все разделы фирмы, формы открываются по очереди.",
   "Yalnızca açık olan form (bu bina ya da Genel saha)":"Только открытая форма (это здание или «Общая площадка»)",
   "Firmanın o günkü tüm formları tek metinde":"Все формы фирмы за день одним текстом",
   "Açık olan yazı":"Открытая сводка",
