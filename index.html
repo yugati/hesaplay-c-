@@ -51834,6 +51834,8 @@ function renderTutanakForm(){
       <div class="tut-addrow">
         <button class="btn btn-add" onclick="openTutMatPick(${q})">${icoPlus()} Kütüphaneden Ekle</button>
         <button class="btn btn-ghost" onclick="tutAddBlankLine(${q})">${icoPlus()} Boş Satır</button>
+        ${liste==='lines'?`<button class="btn btn-ghost" style="margin-left:auto" onclick="printTutBosForm()"
+          title="Elle doldurulacak tek sayfalık boş form: malzeme tablosu sayfaya sığan kadar numaralı boş satırla dolar, tutanak no, tarih ve toplamlar boş kalır. Buradaki taraf ve tür bilgileri basılır, kayıt gerekmez.">${icoTutPrint()} Boş Form Yazdır</button>`:''}
       </div>
       <div class="tut-tot">
         <div><span>Toplam Kalem / ВСЕГО ПОЗИЦИЙ</span><b id="${ids.kalem}">${fmtNum(tt2.kalem)}</b></div>
@@ -52268,6 +52270,18 @@ table.mt tr.sec td span{float:right;font-weight:normal;font-size:6.4pt;color:#37
 .ph-not .nb{padding:1.6mm 3mm 1mm;font-size:6.6pt;line-height:1.4;white-space:pre-wrap;min-height:10mm}
 .ph-not .nl{border-bottom:1px dotted #999;height:3.6mm}
 .ph-not .nl:last-child{border-bottom:none}
+/* BOS FORM (bosMod): aciklama kutusu sayfadaki BOS YERI YUTAR - tablo satir sayisi
+   sabit kapasiteden geldigi icin (TUT_ROWS_FIRST) giris metni kisa kaldiginda imza
+   seridinin ustunde bosluk aciliyordu; kutu oraya kadar uzar, sayfa tam dolar. Yalnizca
+   serbest yeri alir (flex-grow), yer yoksa 10mm'de kalir - sayfayi TASIRAMAZ.
+   Cizgiler: kutunun boyu onceden bilinmedigi icin 50 satir (.cz) MUTLAK konumla basilir
+   ve kutu tasani kirpar - mutlak icerik kutunun boyunu etkilemez, yalnizca gorunen kadari
+   cikar. Aralik 5.5mm (elle yazi); zemin deseni denendi, baskida ilk cizgiyi basliga
+   yapistirip digerlerinden soluk basiyordu. */
+.ph-not.dolgu{flex:1 1 auto;display:flex;flex-direction:column}
+.ph-not.dolgu .nb{flex:1 1 auto;min-height:10mm;padding:0;margin:0 3mm 1.6mm;position:relative;overflow:hidden}
+.ph-not.dolgu .cz{position:absolute;left:0;right:0;top:0}
+.ph-not.dolgu .nl{height:5.5mm}
 
 /* Bos alani imza seridi (.sgw) yutuyor; altbilgide de margin-top:auto olsaydi
    bosluk ikisi arasinda paylasilir, serit sayfanin ortasinda asili kalirdi. */
@@ -52380,36 +52394,48 @@ function tutPrintTableHead(){
    yine teslim eden (malzemenin sahibi) firma duzenler. Tarih iade kaydindan gelir;
    iade henuz kaydedilmediyse elle doldurulacak nokta cizgisi basar (bos cikti
    sahaya goturulup imzalatilir). */
-function tutanakPrintHtml(t,iadeMod){
+/* bosMod: BOS FORM - sahada ELLE doldurulmak uzere basilan tek sayfalik sablon.
+   Malzeme tablosu, ilk (ve tek) sayfaya toplam satiri ile ACIKLAMALAR kutusu yerinde
+   kalacak sekilde sigan kadar NUMARALI bos satirla doldurulur (bkz. TUT_ROWS_FIRST;
+   iade seridi varsa bir satir az, takasta iki bolum basligi + iki toplam 2 satir yer).
+   Tutanak no, tarih, toplamlar ve girilmemis taraf alanlari nokta cizgisi olur; formda
+   girilmis taraf bilgileri (firma, ad, gorev), belge turu ve iade sarti aynen basilir.
+   Kod uretilmez, taslaga dokunulmaz - kayit gerekmez. */
+function tutanakPrintHtml(t,iadeMod,bosMod){
   const A=tutAntet(t);   // antet = teslim eden firmasinin Sirketler kaydi
-  const lines=tutFilledLines(t);
   const T0=t;            // asil tutanak (iade modunda taraflar takas edilmeden once)
+  if(bosMod){ iadeMod=false; t={...t, no:'', tarih:null, aciklama:''}; }
+  let lines=bosMod?[]:tutFilledLines(t);
   if(iadeMod) t={...t, eden:t.alan, alan:t.eden};
   const tot=tutTotals(t);
   // "TSM ENERJİ A.Ş." gibi noktayla biten unvanlarda cumle sonunda cift nokta olusmasin
   const noktasiz=s=>String(s||'').replace(/\.\s*$/,'');
+  // bos formda bos alan koseli yer tutucu degil, uzerine yazilacak nokta cizgisidir
+  const noktaCizgi=mm=>`<span class="dot" style="min-width:${mm}mm">&nbsp;</span>`;
   const edenFirma=tutFirma(t,'eden'), alanFirma=tutFirma(t,'alan');
   /* TAKAS: iki yonlu teslim tek belgede. Taraflar "1. TARAF / 2. TARAF" olur, malzeme
      tablosu iki BOLUME ayrilir (1. Verilen, 2. Karsiliginda Alinan - bkz. kalemler). */
   const takas=!iadeMod&&tutTakasMi(T0);
+  // takasin giris metninde 11 bosluk var: dar tutulur ki metin tabloyu asagi itmesin
+  const plc=txt=>bosMod?noktaCizgi(takas?28:36):`<span class="ph">[ ${txt} ]</span>`;
   const eL=iadeMod?'İADE EDEN':takas?'1. TARAF':'TESLİM EDEN', aL=iadeMod?'İADE ALAN':takas?'2. TARAF':'TESLİM ALAN';
-  const eF=edenFirma?`<b>${esc(edenFirma)}</b>`:`<span class="ph">[ ${eL} FİRMA ]</span>`;
-  const aF=alanFirma?`<b>${esc(alanFirma)}</b>`:`<span class="ph">[ ${aL} FİRMA ]</span>`;
-  const eR=edenFirma?`<b>${esc(edenFirma)}</b>`:`<span class="ph">[ ${iadeMod?'ВОЗВРАЩАЮЩАЯ КОМПАНИЯ':takas?'СТОРОНА 1':'ПЕРЕДАЮЩАЯ КОМПАНИЯ'} ]</span>`;
+  const eF=edenFirma?`<b>${esc(edenFirma)}</b>`:plc(`${eL} FİRMA`);
+  const aF=alanFirma?`<b>${esc(alanFirma)}</b>`:plc(`${aL} FİRMA`);
+  const eR=edenFirma?`<b>${esc(edenFirma)}</b>`:plc(iadeMod?'ВОЗВРАЩАЮЩАЯ КОМПАНИЯ':takas?'СТОРОНА 1':'ПЕРЕДАЮЩАЯ КОМПАНИЯ');
   // takas cumlelerinde 2. taraf cumle ortasinda da geciyor - sondaki nokta korunur
-  const aRt=alanFirma?`<b>${esc(alanFirma)}</b>`:'<span class="ph">[ СТОРОНА 2 ]</span>';
-  const aR=alanFirma?`<b>${esc(noktasiz(alanFirma))}</b>`:'<span class="ph">[ ПРИНИМАЮЩАЯ КОМПАНИЯ ]</span>';
+  const aRt=alanFirma?`<b>${esc(alanFirma)}</b>`:plc('СТОРОНА 2');
+  const aR=alanFirma?`<b>${esc(noktasiz(alanFirma))}</b>`:plc('ПРИНИМАЮЩАЯ КОМПАНИЯ');
   /* SIRKET ICI TESLIM: giris metni "X firmasi Y firmasina" yerine "X firmasi bunyesinde
      A calisanindan B calisanina" diye kurulur - iki taraf zaten ayni firmanin calisani. */
   const ic=tutIcMi(t);
   const edenAd=(t.eden||{}).ad||'', alanAd=(t.alan||{}).ad||'';
-  const eAt=edenAd?`<b>${esc(edenAd)}</b>`:`<span class="ph">[ ${eL} AD SOYAD ]</span>`;
-  const aAt=alanAd?`<b>${esc(alanAd)}</b>`:`<span class="ph">[ ${aL} AD SOYAD ]</span>`;
-  const eAr=edenAd?`<b>${esc(edenAd)}</b>`:`<span class="ph">[ Ф.И.О. ${iadeMod?'ВОЗВРАЩАЮЩЕГО':'ПЕРЕДАЮЩЕГО'} ]</span>`;
-  const aAr=alanAd?`<b>${esc(alanAd)}</b>`:'<span class="ph">[ Ф.И.О. ПРИНИМАЮЩЕГО ]</span>';
+  const eAt=edenAd?`<b>${esc(edenAd)}</b>`:plc(`${eL} AD SOYAD`);
+  const aAt=alanAd?`<b>${esc(alanAd)}</b>`:plc(`${aL} AD SOYAD`);
+  const eAr=edenAd?`<b>${esc(edenAd)}</b>`:plc(`Ф.И.О. ${iadeMod?'ВОЗВРАЩАЮЩЕГО':'ПЕРЕДАЮЩЕГО'}`);
+  const aAr=alanAd?`<b>${esc(alanAd)}</b>`:plc('Ф.И.О. ПРИНИМАЮЩЕГО');
   const firmaTek=edenFirma||alanFirma;
-  const fTt=firmaTek?`<b>${esc(firmaTek)}</b>`:'<span class="ph">[ FİRMA ]</span>';
-  const fTr=firmaTek?`<b>${esc(firmaTek)}</b>`:'<span class="ph">[ КОМПАНИЯ ]</span>';
+  const fTt=firmaTek?`<b>${esc(firmaTek)}</b>`:plc('FİRMA');
+  const fTr=firmaTek?`<b>${esc(firmaTek)}</b>`:plc('КОМПАНИЯ');
   const basTr=iadeMod?'MALZEME İADE TUTANAĞI':(tutTurOf(t).baslikTr||'MALZEME TESLİM TUTANAĞI');
   const basRu=iadeMod?'АКТ ВОЗВРАТА МАТЕРИАЛОВ':(tutTurOf(t).baslikRu||'АКТ ПРИЁМА-ПЕРЕДАЧИ МАТЕРИАЛОВ');
   // belgenin tarihi: teslimde tutanak tarihi, iadede KAYDEDILMIS iade tarihi (yoksa bos)
@@ -52434,7 +52460,16 @@ function tutanakPrintHtml(t,iadeMod){
      kapasiteler malzeme satiri cinsinden olculmustu. Sira numarasi takasta bolumle
      birlikte yazilir (1.4, 2.1): devam sayfasinda satirin hangi bolume ait oldugu
      ayri bir baslik satiri harcamadan okunur. */
-  const karsi=takas?tutFilledKarsi(T0):[];
+  let karsi=takas?tutFilledKarsi(T0):[];
+  if(bosMod){
+    /* Bos form TEK sayfa: ilk sayfa ayni zamanda son sayfadir (toplam + aciklama yerinde).
+       Satirlar icerigi bos nesnelerdir - tutKolonDeger hepsini '' basar, sira numarasi
+       kalir. Takasta bolum basligi/toplami 2 satir agirligindadir, kalan ikiye bolunur. */
+    const kap=kapasite(0,true);
+    const bosSatirlar=n=>Array.from({length:Math.max(1,n)},()=>({}));
+    if(takas){ const yarim=Math.floor((kap-2)/2); lines=bosSatirlar(yarim); karsi=bosSatirlar(kap-2-yarim); }
+    else lines=bosSatirlar(kap);
+  }
   const kalemler=takas
     ? [{tip:'sec',no:1}, ...lines.map((l,i)=>({tip:'l',l,sira:'1.'+(i+1)})), {tip:'tot',no:1},
        {tip:'sec',no:2}, ...karsi.map((l,i)=>({tip:'l',l,sira:'2.'+(i+1)})), {tip:'tot',no:2}]
@@ -52464,13 +52499,16 @@ function tutanakPrintHtml(t,iadeMod){
   /* Sutunlar format motorundan: bolum basligi tum sutunlara yayilir; toplam satiri
      sol blok + kalem sayisi + sag blok (miktar) olarak kurulur, 4'ten az sutunda tek hucre. */
   const KOL=tutFormatAcik(), NK=KOL.length;
+  // bos formda toplamlar elle yazilir; kalem hucresindeki cizgi hucreye oranlidir (dar sutunda tasmasin)
+  const sayi=v=>bosMod?noktaCizgi(10):fmtNum(v);
+  const kalemHucre=v=>bosMod?'<span class="dot" style="min-width:0;width:72%;margin-left:0">&nbsp;</span>':fmtNum(v);
   const totSatir=(kalemEt,kalem,miktarEt,miktar)=>NK>=4
     ?`<tr class="tot">
         <td colspan="${NK-3}" style="text-align:right">${kalemEt}</td>
-        <td class="c">${fmtNum(kalem)}</td>
-        <td colspan="2" style="text-align:right">${miktarEt}: &nbsp;<b style="white-space:nowrap">${fmtNum(miktar)}</b></td>
+        <td class="c">${kalemHucre(kalem)}</td>
+        <td colspan="2" style="text-align:right">${miktarEt}: &nbsp;<b style="white-space:nowrap">${sayi(miktar)}</b></td>
       </tr>`
-    :`<tr class="tot"><td colspan="${NK}" style="text-align:right">${kalemEt}: ${fmtNum(kalem)} &nbsp;·&nbsp; ${miktarEt}: <b style="white-space:nowrap">${fmtNum(miktar)}</b></td></tr>`;
+    :`<tr class="tot"><td colspan="${NK}" style="text-align:right">${kalemEt}: ${sayi(kalem)} &nbsp;·&nbsp; ${miktarEt}: <b style="white-space:nowrap">${sayi(miktar)}</b></td></tr>`;
   const secHtml=no=>`<tr class="sec s${no}"><td colspan="${NK}">${no===1
       ?'1. VERİLEN MALZEME<i>ПЕРЕДАННЫЕ МАТЕРИАЛЫ</i>'
       :'2. KARŞILIĞINDA ALINAN MALZEME<i>ПОЛУЧЕННЫЕ ВЗАМЕН МАТЕРИАЛЫ</i>'}<span>${yonTr(no)}</span></td></tr>`;
@@ -52485,8 +52523,10 @@ function tutanakPrintHtml(t,iadeMod){
   }
 
   const aciklama=String((iadeMod?(T0.iadeKaydi&&T0.iadeKaydi.not):t.aciklama)||'').trim();
-  const notKutu=txt=>`<div class="ph-not"><h6>AÇIKLAMALAR / ПРИМЕЧАНИЯ</h6>${txt
+  // bos formda kutu "dolgu" olur: sayfada kalan yeri yutar, elle yazi icin cizgiyle dolar (bkz. CSS)
+  const notKutu=txt=>`<div class="ph-not${bosMod?' dolgu':''}"><h6>AÇIKLAMALAR / ПРИМЕЧАНИЯ</h6>${txt
     ? `<div class="nb">${esc(txt)}</div>`
+    : bosMod ? `<div class="nb"><div class="cz">${'<div class="nl"></div>'.repeat(50)}</div></div>`
     : `<div class="nb"><div class="nl"></div><div class="nl"></div><div class="nl"></div></div>`}</div>`;
 
   /* Aciklama kutusu buyudukce son malzeme sayfasi kagidi asiyordu (asan bosluk arkaya
@@ -52550,9 +52590,9 @@ function tutanakPrintHtml(t,iadeMod){
   const iadeTarih=tutIadeTarihi(t);
   const iadeSerit=(tutIadeVar(t)&&!iadeMod)?`<div class="ph-iade">
       <div><b>İADE ŞARTLI TESLİM</b> — Aşağıdaki malzemeler <b>iade edilmek üzere</b> teslim edilmiştir.
-      İade tarihi: <b>${iadeTarih?esc(fmtDate(iadeTarih)):'belirtilmemiştir'}</b></div>
+      İade tarihi: <b>${iadeTarih?esc(fmtDate(iadeTarih)):bosMod?noktaCizgi(22):'belirtilmemiştir'}</b></div>
       <div><i><b>ПЕРЕДАЧА С УСЛОВИЕМ ВОЗВРАТА</b> — материалы переданы с обязательством возврата.
-      Дата возврата: <b>${iadeTarih?esc(fmtDate(iadeTarih)):'не указана'}</b></i></div>
+      Дата возврата: <b>${iadeTarih?esc(fmtDate(iadeTarih)):bosMod?noktaCizgi(22):'не указана'}</b></i></div>
     </div>`:'';
 
   const malzemeSayfalari=chunks.map((chunk,ci)=>{
@@ -52645,12 +52685,38 @@ function tutanakPrintHtml(t,iadeMod){
     ${tutPrintFoot(chunks.length+pi+1,toplamSayfa,basTr,basRu)}
   </div>`).join('');
 
-  const baslik=(iadeMod?`İade Tutanağı ${t.no||''}`:`${takas?'Takas Tutanağı':'Tutanak'} ${t.no||''} - ${fmtDate(t.tarih)}`).trim();
+  /* BOS FORM SIGDIRMA (cikti penceresinde calisir; ihtiyac ciktisindaki IHT_FIRMA_SIGDIR ile
+     ayni fikir: onceden hesaplanamayan yukseklik OLCULUR). Satir sayisi olculmus kapasiteden
+     gelir (TUT_ROWS_FIRST), ama o olcum varsayilan sutunlar ve dolu taraf adlariyla yapildi:
+     cok sutunlu formatta tablo basligi, bos taraflarda giris metnindeki nokta cizgileri
+     sayfayi uzatir. Bos form TEK yaprak olmali - sayfa kutusu 290mm'yi asiyorsa sondan bos
+     satir atilir (takasta kalabalik bolumden, esitse 2. bolumden; her bolumde en az bir satir
+     kalir). Acilan yeri aciklama kutusu yutar (.ph-not.dolgu). Varsayilan formatta hic
+     satir atilmaz. Fonksiyon adiyla cikarilan onizleme betigi (dev/) icin YEREL sabit. */
+  const bosSigdir=bosMod?`<script>(function(){
+    var f=function(){
+      var p=document.querySelector('.sheets .page'), tb=p&&p.querySelector('table.mt tbody'); if(!tb) return;
+      var SINIR=290*96/25.4+0.5;
+      for(var g=0;g<40&&p.getBoundingClientRect().height>SINIR;g++){
+        var b=[[]];
+        [].forEach.call(tb.children,function(tr){
+          if(tr.classList.contains('sec')) b.push([]);
+          else if(!tr.classList.contains('tot')) b[b.length-1].push(tr); });
+        b=b.filter(function(x){ return x.length; }).reverse().sort(function(x,y){ return y.length-x.length; });
+        if(!b.length||b[0].length<2) break;
+        b[0][b[0].length-1].remove();
+      }
+    };
+    f(); window.addEventListener('load',f);
+  })();<\/script>`:'';
+  const baslik=bosMod?`Boş ${takas?(ic?'Değişim':'Takas'):tutIadeVar(t)?'İade Şartlı Teslim':'Teslim'} Tutanağı Formu`
+    :(iadeMod?`İade Tutanağı ${t.no||''}`:`${takas?'Takas Tutanağı':'Tutanak'} ${t.no||''} - ${fmtDate(t.tarih)}`).trim();
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8">
     <title>${esc(baslik)}</title><style>${tutanakPrintCss()}</style></head><body>
     <div class="tbar"><button onclick="window.print()">Yazdır / PDF olarak kaydet</button>
       <span>Yazdırma penceresinde "Hedef: PDF olarak kaydet" seçerek dosya olarak alabilirsiniz.</span></div>
     <div class="sheets">${malzemeSayfalari}${notSayfalari}</div>
+    ${bosSigdir}
   </body></html>`;
 }
 
@@ -52666,6 +52732,18 @@ function printTutanak(id){
   const w=window.open('','_blank');
   if(!w){ toast('Çıktı penceresi engellendi - tarayıcının açılır pencere iznini verin','err'); return; }
   w.document.write(tutanakPrintHtml(t));
+  w.document.close();
+  try{ w.focus(); }catch(e){}
+}
+/* BOS FORM: duzenlenmekte olan tutanaktan, elle doldurulmak uzere tek sayfalik sablon
+   (bkz. tutanakPrintHtml bosMod). Malzeme satiri, kod ve kayit gerekmez; formdaki
+   taraf / tur / iade secimleri basilir, taslaga dokunulmaz. */
+function printTutBosForm(){
+  const t=_TUT;
+  if(!t){ toast('Önce bir tutanak açın','err'); return; }
+  const w=window.open('','_blank');
+  if(!w){ toast('Çıktı penceresi engellendi - tarayıcının açılır pencere iznini verin','err'); return; }
+  w.document.write(tutanakPrintHtml(t,false,true));
   w.document.close();
   try{ w.focus(); }catch(e){}
 }

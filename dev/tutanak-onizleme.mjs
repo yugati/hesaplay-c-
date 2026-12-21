@@ -204,8 +204,10 @@ function ornekTutanak(q) {
     id: 't1', no: 'YU-TNK-' + ornekKodTarih() + '-0007', tarih: Date.now(),
     sirketIci: ic, karsilik: takas,
     iade, iadeTarih: (iade && q.iadetarih !== '0') ? Date.now() + 30 * 86400000 : null,
-    eden: { firmaId: 'c1', ad: 'Mahmut U.', gorev: 'Saha Depo Sorumlusu' },
-    alan: ic ? { firmaId: 'c1', ad: 'Ahmet Y.', gorev: 'Elektrik Formeni' }
+    // taraf=0: iki taraf da bos - bos formun en dar hali (giris metninde nokta cizgileri)
+    eden: q.taraf === '0' ? { firma: '', ad: '', gorev: '' } : { firmaId: 'c1', ad: 'Mahmut U.', gorev: 'Saha Depo Sorumlusu' },
+    alan: q.taraf === '0' ? { firma: '', ad: '', gorev: '' }
+        : ic ? { firmaId: 'c1', ad: 'Ahmet Y.', gorev: 'Elektrik Formeni' }
              : { firma: 'STROY MONTAJ OOO', ad: 'Иванов И.И.', gorev: 'Прораб' },
     aciklama: NOTLAR[q.not || 'uzun'] == null ? NOTLAR.uzun : NOTLAR[q.not || 'uzun'],
     lines, karsiLines
@@ -254,7 +256,7 @@ function ciktiUret(q) {
   const db = ornekDB(q);
   const antet = db.meta && db.meta.tutanakAntet;
   return uret(db, id => KUTUPHANE[id] || null, (src, id) => KUTUPHANE[id] || null,
-    () => (antet && Object.keys(antet).length ? antet : null))(ornekTutanak(q));
+    () => (antet && Object.keys(antet).length ? antet : null))(ornekTutanak(q), false, q.bos === '1');
 }
 
 /* ---------- onizleme kabugu: dev seridi + olcum + canli yenileme ---------- */
@@ -275,7 +277,13 @@ const SENARYOLAR = [
   ['Şirket içi değişim (3 + 2)', 'ic=1&takas=1&n=3&k=2&not=kisa'],
   ['Format: tüm sütunlar', 'n=8&iade=0&not=kisa&fmt=tum'],
   ['Format: dar (4 sütun)', 'n=8&iade=0&not=kisa&fmt=dar'],
-  ['Format: dar takas', 'takas=1&n=3&k=2&not=kisa&fmt=dar']
+  ['Format: dar takas', 'takas=1&n=3&k=2&not=kisa&fmt=dar'],
+  // bos=1: elle doldurulacak bos form (bkz. index.html tutanakPrintHtml bosMod) - n/k dikkate alinmaz
+  ['Boş form', 'bos=1&iade=0&not=yok'],
+  ['Boş form (iade)', 'bos=1&iade=1&iadetarih=0&not=yok'],
+  ['Boş form takas', 'bos=1&takas=1&not=yok'],
+  ['Boş form şirket içi', 'bos=1&ic=1&iade=0&not=yok'],
+  ['Boş form (taraflar boş)', 'bos=1&iade=1&iadetarih=0&not=yok&taraf=0']
 ];
 
 function kabuk(html, qs, rev) {

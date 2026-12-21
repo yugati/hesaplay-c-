@@ -8240,5 +8240,10 @@ window.DIL_RU={
   "Ne malzeme adı ne ürün kodu basılıyor - tutanaktaki satırlar tanınamaz. Yine de kaydedilsin mi?":"Не печатаются ни наименование, ни артикул — строки акта нельзя будет опознать. Всё равно сохранить?",
   "Tutanak çıktı formatı kaydedildi - bundan sonraki yazdırmalar bu düzeni kullanır":"Формат печати акта сохранён — последующие печати используют эту раскладку",
   "Örnek çıktı üretilemedi":"Не удалось сформировать пробную печать",
-  "Kaydediliyor...":"Сохранение..."
+  "Kaydediliyor...":"Сохранение...",
+  /* Tutanak: Bos Form Yazdir (elle doldurulacak bos cikti) */
+  "# Boş Form Yazdır":"# Печать пустого бланка",
+  "Boş Form Yazdır":"Печать пустого бланка",
+  "Elle doldurulacak tek sayfalık boş form: malzeme tablosu sayfaya sığan kadar numaralı boş satırla dolar, tutanak no, tarih ve toplamlar boş kalır. Buradaki taraf ve tür bilgileri basılır, kayıt gerekmez":"Одностраничный пустой бланк для заполнения от руки: таблица материалов заполняется пронумерованными пустыми строками, сколько помещается на странице, № акта, дата и итоги остаются пустыми. Данные сторон и тип акта берутся из этой формы, сохранение не требуется",
+  "Önce bir tutanak açın":"Сначала откройте акт"
 };
