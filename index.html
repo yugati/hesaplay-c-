@@ -3969,7 +3969,7 @@ td.dup-hl{background:#f0a02016;box-shadow:inset 0 0 0 1px #f0a02045;color:var(--
 .gy-sec{display:none}
 .gy-sec-k{position:relative;min-width:0}
 @media (hover:hover) and (pointer:fine){
-  .gy-ust .frow .gy-yerli{position:absolute;left:0;bottom:0;width:1px;height:1px;padding:0;border:0;visibility:hidden;pointer-events:none}
+  .gy-ust .frow .gy-yerli,.iht-ust .frow .gy-sec-k>.gy-yerli{position:absolute;left:0;bottom:0;width:1px;height:1px;padding:0;border:0;visibility:hidden;pointer-events:none}
   .gy-sec{display:flex}
 }
 .gy-sec{width:100%;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);color:var(--ink);padding:8px 11px;border-radius:9px;
@@ -3983,6 +3983,7 @@ td.dup-hl{background:#f0a02016;box-shadow:inset 0 0 0 1px #f0a02045;color:var(--
 .gy-sec.acik svg{color:var(--amber)}
 .gy-sec.acik svg.ok{transform:rotate(180deg)}
 .gy-sec:disabled{opacity:.6;cursor:default}
+.gy-sec.bos span{color:var(--dim);font-weight:500}
 .gy-pop{position:fixed;z-index:400;background:var(--panel2);border:1px solid var(--dim);border-radius:12px;padding:5px;box-shadow:0 14px 36px rgba(0,0,0,.5);font-family:var(--mono);outline:none;max-width:calc(100vw - 16px)}
 .gy-pop-ara{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 10px;font-family:var(--mono);font-size:12px;outline:none;margin-bottom:5px}
 .gy-pop-ara:focus{border-color:var(--amber)}
@@ -5996,6 +5997,20 @@ body.iht-surukluyor,body.iht-surukluyor *{cursor:grabbing!important;user-select:
 @media(max-width:760px){ .iht-sag{margin-left:0;width:100%} .iht-seg{width:100%} .iht-seg button{flex:1;justify-content:center} }
 /* SAYFA SEKMELERI: Ihtiyac Listeleri | Katalog - .iht-seg'den daha buyuk/vurgulu,
    sayfanin hangi alt bolumde oldugunu gosterir (bkz. ihtPageTabs). */
+/* LISTE BILGISI karti (.iht-ust): Gunluk Yazi'nin kunye kartiyla (.gy-ust) ayni dil -
+   mono etiket ve deger, ince kutu; secim kutulari ozSec() ile uygulama temasinda acilir.
+   Yazi boyu yalniz fare+klavyede kucultulur: telefonda 16px alti kutu iOS'u yakinlastirir. */
+.iht-ust .frow label{font-family:var(--mono);font-size:10px;font-weight:700;color:var(--dim)}
+.iht-ust .frow label .bbal{font-family:var(--sans)}
+.iht-ust .frow input,.iht-ust .frow select{font-family:var(--mono);font-weight:700;letter-spacing:.2px}
+.iht-ust .frow input::placeholder{font-weight:400}
+.iht-ust .frow input.iht-uzun{font-weight:500;letter-spacing:0}
+.iht-ust .iht-tur-et{font-family:var(--mono);font-size:10px;color:var(--dim)}
+.iht-ust .iht-seg button{font-family:var(--mono);font-size:12px}
+.iht-ust .iht-sart-alan>.gy-sec-k{flex:1}
+@media (hover:hover) and (pointer:fine){
+  .iht-ust .frow input,.iht-ust .frow select{font-size:13px;line-height:1.35;padding:8px 11px}
+}
 .iht-tur-sira{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
 .iht-tur-et{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--mute)}
 .iht-durum.imalat{background:color-mix(in srgb,var(--blue) 16%,transparent);color:var(--blue)}
@@ -9714,6 +9729,7 @@ function mainYaz(m,html){
      yerden kapatilir: butun ekran degisimleri buradan gectigi icin her modul
      icin ayri ayri dusunmek gerekmez. */
   btopKapat();
+  if(_GYPOP&&m&&m.contains(_GYPOP.btn)) gyPopKapat();   // acik secim penceresi de dugmesiyle birlikte gider
   const ara=document.activeElement;
   /* Yalnizca ODAKTAKI bir INPUT korunur (arama kutulari, form alanlari).
      Kimligi olmayan ya da input olmayan odaklar icin duz innerHTML - yani
@@ -9869,7 +9885,7 @@ function _renderIc(){
   if(PARAC){ mainYaz(m,renderAraclarPage()); wireToolbar(); return; }
   if(PEGL){ mainYaz(m,renderEglencePage()); wireToolbar(); return; }
   if(PFAT){ mainYaz(m,renderFaturaPage()); wireToolbar(); return; }
-  if(PIHT){ mainYaz(m,renderIhtiyacPage()); wireToolbar(); return; }
+  if(PIHT){ mainYaz(m,renderIhtiyacPage()); ozSecEtiketle(m); wireToolbar(); return; }
   if(PTUT){ mainYaz(m,renderTutanakPage()); wireToolbar(); return; }
   if(SEC==='proje'){
     if(!PBINA){ mainYaz(m,renderBinaSecim()); wireToolbar(); return; }
@@ -12856,29 +12872,36 @@ function gyPopAc(btn,cls){
 // pencereyi dugmenin altina (sigmazsa ustune) oturtur - icerik dolduktan SONRA cagrilir
 function gyPopYer(enAzGenislik){
   const p=document.getElementById('gyPop'); if(!p||!_GYPOP) return;
-  const r=_GYPOP.btn.getBoundingClientRect();
+  /* html'de zoom:var(--ui-scale) var: getBoundingClientRect ve innerWidth/Height GERCEK
+     pikseldir, style.left/top ve offsetWidth ise olceklenmemis. Olculer once ayni birime
+     cevrilir; cevrilmezse pencere dugmenin soluna ve yukarisina kayiyordu. */
+  const z=(p.getBoundingClientRect().width/p.offsetWidth)||1;
+  const b=_GYPOP.btn.getBoundingClientRect(), ew=window.innerWidth/z, eh=window.innerHeight/z;
+  const r={left:b.left/z,top:b.top/z,bottom:b.bottom/z,width:b.width/z};
   if(enAzGenislik) p.style.minWidth=r.width+'px';
   const w=p.offsetWidth, hh=p.offsetHeight;
-  p.style.left=Math.max(8,Math.min(r.left,window.innerWidth-w-8))+'px';
-  const alt=window.innerHeight-r.bottom-8;
+  p.style.left=Math.max(8,Math.min(r.left,ew-w-8))+'px';
+  const alt=eh-r.bottom-8;
   p.style.top=(hh<=alt||alt>=r.top ? r.bottom+4 : Math.max(8,r.top-4-hh))+'px';
 }
 // <select>'in seceneklerinden uygulama bicimli liste; 8'den uzunsa ustte arama kutusu
+const gyYeniMi=v=>v==='__new'||v==='__yeni';   // "+ Yeni sirket" secenegi: altta ayri durur, aramada elenmez
 function gySecAc(btn,selId){
-  const sel=document.getElementById(selId); if(!sel) return;
+  const sel=selId?document.getElementById(selId):ozYerli(btn); if(!sel) return;
   const p=gyPopAc(btn); if(!p) return;
   const ops=[...sel.options].map(o=>({v:o.value,t:o.textContent,s:o.selected}));
   p.innerHTML=(ops.length>8?'<input class="gy-pop-ara" placeholder="ara..." autocomplete="off">':'')+'<div class="gy-pop-liste"></div>';
   const liste=p.querySelector('.gy-pop-liste'), ara=p.querySelector('.gy-pop-ara');
   let gor=ops, ix=Math.max(0,ops.findIndex(o=>o.s));
   const ciz=()=>{
-    liste.innerHTML=gor.map((o,i)=>`<button type="button" tabindex="-1" class="gy-pop-o${o.s?' sec':''}${i===ix?' imlec':''}${o.v==='__new'?' yeni':''}" data-i="${i}"><span>${esc(o.t)}</span>${o.s?'<i>✓</i>':''}</button>`).join('')
+    liste.innerHTML=gor.map((o,i)=>`<button type="button" tabindex="-1" class="gy-pop-o${o.s?' sec':''}${i===ix?' imlec':''}${gyYeniMi(o.v)?' yeni':''}" data-i="${i}"><span>${esc(o.t)}</span>${o.s?'<i>✓</i>':''}</button>`).join('')
       ||'<div class="gy-pop-bos">Eşleşen yok</div>';
     const a=liste.querySelector('.imlec'); if(a&&a.scrollIntoView) a.scrollIntoView({block:'nearest'});
   };
   const sec=o=>{
     gyPopKapat(); btn.focus();
     if(sel.value!==o.v){ sel.value=o.v; sel.dispatchEvent(new Event('change')); }
+    if(!selId) ozSecSonra(btn);
   };
   liste.onclick=e=>{ const b=e.target.closest('.gy-pop-o'); if(b&&gor[+b.dataset.i]) sec(gor[+b.dataset.i]); };
   p.addEventListener('keydown',e=>{
@@ -12887,35 +12910,75 @@ function gySecAc(btn,selId){
     else if(e.key==='Enter'){ e.preventDefault(); if(gor[ix]) sec(gor[ix]); }
     else if(e.key==='Tab') gyPopKapat();
   });
-  if(ara) ara.oninput=()=>{ const q=norm(ara.value); gor=ops.filter(o=>!q||o.v==='__new'||norm(o.t).includes(q)); ix=0; ciz(); };
+  if(ara) ara.oninput=()=>{ const q=norm(ara.value); gor=ops.filter(o=>!q||gyYeniMi(o.v)||norm(o.t).includes(q)); ix=0; ciz(); };
   ciz(); gyPopYer(true);
   (ara||p).focus();
 }
-/* TAKVIM: Pazartesi baslar, yazi girilmis gunler noktayla isaretlidir (gorulebilen
-   binalarin yazilari - gyGun). Baska aydan gorunen gunler de secilebilir. */
+/* Gunluk Yazi takvimi: yazi girilmis gunler noktali (gorulebilen binalarin yazilari - gyGun) */
 function gyTakvimAc(btn){
   const inp=document.getElementById('gy_tarih'); if(!inp||!_GY) return;
+  ozTakvim(btn,{deger:_GY.tarih, noktali:k=>gyGun(k).length>0, noktaAd:'yazı girilmiş gün',
+    sec:k=>{ inp.value=k; gyTarihDegis(k); }});
+}
+/* ORTAK TAKVIM: Pazartesi baslar; baska aydan gorunen gunler de secilebilir.
+   o = {deger:'yyyy-aa-gg', noktali(k), noktaAd, sec(k)} */
+function ozTakvim(btn,o){
   const p=gyPopAc(btn,'gy-tkv'); if(!p) return;
   const key=d=>d.getFullYear()+'-'+giZ(d.getMonth()+1)+'-'+giZ(d.getDate());
-  const bugun=key(new Date()), s0=giParcala(_GY.tarih)||giParcala(bugun);
+  const bugun=key(new Date()), s0=giParcala(o.deger)||giParcala(bugun);
   let y=s0[0], m=s0[1]-1;
   const ciz=()=>{
     const ilk=new Date(y,m,1), kay=(ilk.getDay()+6)%7;
     let g='';
     for(let i=0;i<42;i++){ const d=new Date(y,m,1-kay+i), k=key(d);
-      g+=`<button type="button" class="gy-tkv-g${d.getMonth()!==m?' dis':''}${k===bugun?' bugun':''}${k===_GY.tarih?' sec':''}" data-k="${k}">${d.getDate()}${gyGun(k).length?'<i></i>':''}</button>`; }
-    p.innerHTML=`<div class="gy-tkv-h"><button type="button" data-ay="-1" title="Önceki ay">&#8249;</button><b>${GI_AYLAR[m]} ${y}</b><button type="button" data-ay="1" title="Sonraki ay">&#8250;</button></div>
+      g+=`<button type="button" class="gy-tkv-g${d.getMonth()!==m?' dis':''}${k===bugun?' bugun':''}${k===o.deger?' sec':''}" data-k="${k}">${d.getDate()}${o.noktali(k)?'<i></i>':''}</button>`; }
+    p.innerHTML=`<div class="gy-tkv-h"><button type="button" data-ay="-1" title="Önceki ay">&#8249;</button><b><span>${GI_AYLAR[m]}</span> ${y}</b><button type="button" data-ay="1" title="Sonraki ay">&#8250;</button></div>
       <div class="gy-tkv-hg">${['Pt','Sa','Ça','Pe','Cu','Ct','Pa'].map(x=>'<span>'+x+'</span>').join('')}</div>
       <div class="gy-tkv-gun">${g}</div>
-      <div class="gy-tkv-alt"><span><i></i>yazı girilmiş gün</span><button type="button" data-k="${bugun}">Bugün</button></div>`;
+      <div class="gy-tkv-alt"><span><i></i>${o.noktaAd}</span><button type="button" data-k="${bugun}">Bugün</button></div>`;
   };
   p.onclick=e=>{
     const a=e.target.closest('[data-ay]');
     if(a){ m+=Number(a.dataset.ay); if(m<0){ m=11; y--; } if(m>11){ m=0; y++; } ciz(); return; }
     const g=e.target.closest('[data-k]');
-    if(g){ const k=g.dataset.k; gyPopKapat(); btn.focus(); inp.value=k; gyTarihDegis(k); }
+    if(g){ const k=g.dataset.k; gyPopKapat(); btn.focus(); o.sec(k); }
   };
   ciz(); gyPopYer(); p.focus();
+}
+const OZ_GUNLER=['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
+/* ── BASKA FORMLARDA KULLANIM ────────────────────────────────────────────────
+   ozSec(id, yerliHtml) yerli <select> / <input type=date>'i ayni dugmeyle sarar; yerli
+   kutuda class="gy-yerli" olmali, gizleme kurali (CSS) kartin sinifina baglidir. Dugme
+   kendinden onceki yerli kutuyu okur. Yazisi cizimden SONRA ozSecEtiketle() ile gelir:
+   secili secenegin metni ancak DOM'da belli olur. id, ekran yeniden cizilince odagi yeni
+   dugmeye tasimak icindir. Takvim icin acma cagrisi (tkv) ayrica verilir. */
+function ozSec(id,yerli,tkv){
+  return `<div class="gy-sec-k">${yerli}<button type="button" class="gy-sec" id="${id}" onclick="${tkv||'gySecAc(this)'}"><span></span>${tkv
+    ?'<em></em><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>'
+    :'<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'}</button></div>`;
+}
+function ozYerli(btn){ const k=btn&&btn.closest('.gy-sec-k'); return k?k.querySelector('.gy-yerli'):null; }
+function ozSecEtiketle(kok){
+  (kok||document).querySelectorAll('.gy-sec-k>.gy-sec').forEach(b=>{
+    const y=ozYerli(b); if(!y) return;
+    const s=b.querySelector('span'), e=b.querySelector('em');
+    b.disabled=y.disabled;
+    if(y.tagName==='SELECT'){
+      const o=y.options[y.selectedIndex], t=o?o.textContent.trim():'—';
+      s.textContent=t; b.title=y.disabled?y.title:t;          // uzun unvan kutuda kesilir, ipucunda tam
+      b.classList.toggle('bos',!y.value);
+    }else{
+      const t=giParcala(y.value);
+      s.textContent=t?gyTarihTR(y.value):'tarih seçin'; b.classList.toggle('bos',!t);
+      if(e) e.textContent=t?OZ_GUNLER[new Date(t[0],t[1]-1,t[2]).getDay()]:'';
+    }
+  });
+}
+// secimden sonra: ekran yeniden cizildiyse odak yeni dugmeye, cizilmediyse yazi tazelenir
+function ozSecSonra(btn){
+  if(btn.isConnected){ ozSecEtiketle(btn.parentElement.parentElement); return; }
+  const y=btn.id&&document.getElementById(btn.id);
+  if(y&&!document.querySelector('.modal-bg')) y.focus({preventScroll:true});
 }
 // ozel dugmelerin yazisi: yerli kutularin O ANKI degerinden (her tazelemede)
 function gySecEtiket(){
@@ -12923,7 +12986,7 @@ function gySecEtiket(){
     const s=b.querySelector('span'), e=b.querySelector('em');
     if(s&&s.textContent!==metin) s.textContent=metin; if(e&&e.textContent!==(ek||'')) e.textContent=ek||''; };
   const t=_GY&&giParcala(_GY.tarih);
-  yaz('gy_tarih_btn', t?gyTarihTR(_GY.tarih):'tarih seçin', t?['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'][new Date(t[0],t[1]-1,t[2]).getDay()]:'');
+  yaz('gy_tarih_btn', t?gyTarihTR(_GY.tarih):'tarih seçin', t?OZ_GUNLER[new Date(t[0],t[1]-1,t[2]).getDay()]:'');
   [['gy_bina','gy_bina_btn'],['gy_firma','gy_firma_btn']].forEach(([s,b])=>{
     const sel=document.getElementById(s), o=sel&&sel.options[sel.selectedIndex];
     yaz(b, o?o.textContent:'—'); });
@@ -53776,6 +53839,13 @@ function openIhtiyacDetay(id){
 
 /* ---------- FORM ---------- */
 function ihtSet(k,v){ if(_IHT) _IHT[k]=v; }
+// form takvimi: baska ihtiyac listesi olan gunler noktali
+function ihtTakvimAc(btn){
+  const inp=ozYerli(btn); if(!inp||!_IHT) return;
+  const gunler=new Set((DB.ihtiyaclar||[]).filter(x=>x&&x.id!==_IHT.id&&x.tarih).map(x=>tutISO(x.tarih)));
+  ozTakvim(btn,{deger:inp.value, noktali:k=>gunler.has(k), noktaAd:'listesi olan gün',
+    sec:k=>{ inp.value=k; inp.dispatchEvent(new Event('change')); ozSecSonra(btn); }});
+}
 function ihtSetTarih(v){ if(_IHT) _IHT.tarih=v?new Date(v+'T12:00:00').getTime():Date.now(); }
 /* Liste geneli bina degisince ACIK satirlar OLDUGU GIBI kalir - yalnizca bundan
    sonra eklenecek satirlarin on degeri degisir. Yazilmis hedefleri toptan degistirmek
@@ -53855,24 +53925,24 @@ function ihtIstenenFirmaHucre(x){
   const id=x.istenenFirmaId||'';
   const disarida=id&&!firmalar.some(c=>c.id===id);
   return `<div class="frow"><label>İstenen Firma<span class="bbal" tabindex="0">B<span>Malzemenin isteneceği firma (tedarikçi) - Şirketler listesinden seçilir. PDF başlığında ve Excel'de yazar.</span></span></label>
-    <select onchange="ihtSetIstenenFirma(this.value)">
+    ${ozSec('iht_istenen_btn',`<select class="gy-yerli" onchange="ihtSetIstenenFirma(this.value)">
       <option value="">- seçilmedi -</option>
       ${firmalar.map(c=>`<option value="${c.id}" ${id===c.id?'selected':''}>${esc(c.ad)}</option>`).join('')}
       ${disarida?`<option value="${esc(id)}" selected>${esc(x.istenenFirmaAd||'(silinmiş şirket)')} (Şirketler'de yok)</option>`:''}
       ${can('define')?'<option value="__yeni">+ Yeni şirket ekle...</option>':''}
-    </select></div>`;
+    </select>`)}</div>`;
 }
 function ihtSartHucre(x){
   /* IMALAT: Sartname hucresinin YERINI satin alma aktivitesi alir - dort alanli izgara bozulmaz */
   if(ihtImalat(x)) return `<div class="frow"><label>Satın Alma Aktivitesi<span class="bbal" tabindex="0">B<span>Satın Alma Excel'inde her satırın Aktivite sütununa yazılır. İmalat ihtiyacı şartnameye bağlı olmadığı için Proje Kodu ve Analog boş gider - ERP bunları yalnızca PROJE MALZEMESI için zorunlu tutar.</span></span></label>
-    <select onchange="ihtSet('aktivite',this.value)">
+    ${ozSec('iht_aktivite_btn',`<select class="gy-yerli" onchange="ihtSet('aktivite',this.value)">
       ${IHT_AKTIVITELER.map(a=>`<option ${ihtAktivite(x)===a?'selected':''}>${esc(a)}</option>`).join('')}
-    </select></div>`;
+    </select>`)}</div>`;
   const etiket=`<label>Şartname<span class="bbal" tabindex="0">B<span>Seçilirse Kütüphaneden Ekle yalnızca bu şartnamelerin ürünlerini gösterir. PDF ve Excel YALNIZCA burada seçilen kodları yazar - ürünlerin geçtiği diğer şartnameler çıktıya girmez.</span></span></label>`;
   /* Kilitliyken Coklu anahtari da (pasif) gorunur: tek secim kutusunu goren kullanici
      coklu secimin var oldugunu bina secmeden de bilsin. */
   if(!x.bina) return `<div class="frow">${etiket}<div class="iht-sart-alan">
-    <select disabled title="Şartname kodları binaya aittir - önce Varsayılan Bina seçin"><option>- önce bina seçin -</option></select>
+    ${ozSec('iht_sart_btn',`<select class="gy-yerli" disabled title="Şartname kodları binaya aittir - önce Varsayılan Bina seçin"><option value="">- önce bina seçin -</option></select>`)}
     <label class="iht-sart-sw" style="opacity:.45;cursor:default" title="Birden fazla şartname seçimi - önce Varsayılan Bina seçin"><input type="checkbox" disabled>Çoklu</label></div></div>`;
   const sec=ihtSartlar(x);
   const anahtar=`<label class="iht-sart-sw" title="Birden fazla şartname seçmek için açın. Kapatırsanız seçimin ilki kalır.">
@@ -53881,10 +53951,10 @@ function ihtSartHucre(x){
       <input readonly tabindex="-1" value="${sec.length?fmtNum(sec.length)+' şartname seçili':'seçim yok - aşağıdan seçin'}">${anahtar}</div></div>`;
   const liste=ihtSartListesi(x);
   return `<div class="frow">${etiket}<div class="iht-sart-alan">
-      <select onchange="ihtSetSart(this.value)" title="${esc(sec[0]||'Şartname seçilmedi')}">
+      ${ozSec('iht_sart_btn',`<select class="gy-yerli" onchange="ihtSetSart(this.value)" title="${esc(sec[0]||'Şartname seçilmedi')}">
         <option value="">${liste.length?'- seçilmedi (tüm kütüphane) -':'- bu binada şartname yok -'}</option>
         ${liste.map(it=>`<option value="${esc(it.g)}" ${sec[0]===it.g?'selected':''}>${esc(it.g)}${it.section?' · '+esc(it.section):''}${it.yok?' (bu binada bulunamadı)':' ('+fmtNum(it.n)+' kalem)'}</option>`).join('')}
-      </select>${anahtar}</div></div>`;
+      </select>`)}${anahtar}</div></div>`;
 }
 function ihtSartCokluHtml(x){
   const liste=ihtSartListesi(x);
@@ -53926,7 +53996,7 @@ function renderIhtiyacForm(){
       <p class="page-sub">Kütüphaneden ürün ekleyin, miktarını yazın ve her satırın hangi binanın hangi katına gideceğini seçin.</p></div>
     ${ihtMissingWarn()}
 
-    <div class="tut-card"><h4>Liste Bilgisi</h4>
+    <div class="tut-card iht-ust"><h4>Liste Bilgisi</h4>
       <!-- Ust satir listenin KIMLIGI (ad / kod / tarih / durum), alt satir KAPSAMI
            (firma / istenen firma / bina / sartname). Iki izgara da dort alanli; Istenen
            Firma eklenince Durum ust satira cikti - kapsam satirina besinci alan girseydi
@@ -53940,14 +54010,14 @@ function renderIhtiyacForm(){
         <div class="frow"><label>Liste Adı${ihtKodGoster(x)?'':' *'}<span class="bbal" tabindex="0">B<span>${ihtKodGoster(x)?'İsteğe bağlı serbest ad - boş bırakılırsa liste koduyla anılır':'Firma seçilmediği için kod üretilemiyor; bu durumda ad zorunlu'}</span></span></label>
           <input value="${esc(x.ad||'')}" placeholder="örn. UYB 3. kat eksikleri" onchange="ihtSet('ad',this.value.trim())"></div>
         <div class="frow"><label>Liste Kodu<span class="bbal" tabindex="0">B<span>${ihtKodIpucu(x)}</span></span></label>
-          <input value="${esc(ihtKodGoster(x)||'-')}" readonly tabindex="-1" style="font-family:Consolas,monospace;letter-spacing:.4px"></div>
+          <input value="${esc(ihtKodGoster(x)||'-')}" readonly tabindex="-1"></div>
         <div class="frow"><label>Tarih<span class="bbal" tabindex="0">B<span>Kodun tarih bölümü buradan gelir</span></span></label>
-          <input type="date" value="${tutISO(x.tarih)}" onchange="ihtSetTarih(this.value)"></div>
+          ${ozSec('iht_tarih_btn',`<input class="gy-yerli" type="date" value="${tutISO(x.tarih)}" onchange="ihtSetTarih(this.value)">`,'ihtTakvimAc(this)')}</div>
         <div class="frow"><label>Durum<span class="bbal" tabindex="0">B<span>Tamamlananlar listede ayrı süzülür</span></span></label>
-          <select onchange="ihtSetDurum(this.value)">
+          ${ozSec('iht_durum_btn',`<select class="gy-yerli" onchange="ihtSetDurum(this.value)">
             <option value="acik" ${x.durum!=='tamam'?'selected':''}>Açık</option>
             <option value="tamam" ${x.durum==='tamam'?'selected':''}>Tamamlandı</option>
-          </select></div>
+          </select>`)}</div>
       </div>
       <div class="iht-tur-sira">
         <span class="iht-tur-et">Liste Türü</span>
@@ -53959,22 +54029,22 @@ function renderIhtiyacForm(){
       </div>
       <div class="tut-grid hizali dort" style="margin-top:12px">
         <div class="frow"><label>Firma<span class="bbal" tabindex="0">B<span>Listeyi açan firma. ${ihtFirmaIpucu(x)}</span></span></label>
-          <select onchange="ihtSet('firmaId',this.value);render()">
+          ${ozSec('iht_firma_btn',`<select class="gy-yerli" onchange="ihtSet('firmaId',this.value);render()">
             <option value="">- seçilmedi -</option>
             ${ihtFirmalar().map(c=>`<option value="${c.id}" ${x.firmaId===c.id?'selected':''}>${esc(c.ad)}</option>`).join('')}
-          </select></div>
+          </select>`)}</div>
         ${ihtIstenenFirmaHucre(x)}
         <div class="frow"><label>Varsayılan Bina<span class="bbal" tabindex="0">B<span>Yeni satırlara ön değer olarak gelir</span></span></label>
-          <select onchange="ihtSetBina(this.value)">
+          ${ozSec('iht_bina_btn',`<select class="gy-yerli" onchange="ihtSetBina(this.value)">
             <option value="">- seçilmedi -</option>
             ${binalar.map(b=>`<option ${x.bina===b?'selected':''}>${esc(b)}</option>`).join('')}
             ${disarida?`<option selected>${esc(x.bina)}</option>`:''}
-          </select></div>
+          </select>`)}</div>
         ${ihtSartHucre(x)}
       </div>
       ${(x.bina&&x.sartCoklu&&!ihtImalat(x))?ihtSartCokluHtml(x):''}
       <div class="frow" style="margin:14px 0 0"><label>Açıklama</label>
-        <input value="${esc(x.aciklama||'')}" placeholder="isteğe bağlı - listeyi açan not" onchange="ihtSet('aciklama',this.value.trim())"></div>
+        <input class="iht-uzun" value="${esc(x.aciklama||'')}" placeholder="isteğe bağlı - listeyi açan not" onchange="ihtSet('aciklama',this.value.trim())"></div>
       ${hedefler?`<div class="iht-hedefler">${hedefler}</div>`:''}
     </div>
 

@@ -1,6 +1,17 @@
 /* Arayuz sozlugu TR -> RU (bkz. dil.js). Anahtar: ekrandaki metnin cekirdegi - sayilar '#',
    bas/son noktalama ayrilmis. Ceviride '#' sayiyla doldurulur; {bir|iki-dort|bes+} Rusca cogul. */
 window.DIL_RU={
+  "ara":"поиск",
+  "Bugün":"Сегодня",
+  "Ça":"Ср",
+  "Pa":"Вс",
+  "yazı girilmiş gün":"день с записью",
+  "listesi olan gün":"день со списком",
+  "Eşleşen yok":"Совпадений нет",
+  "Önceki ay":"Предыдущий месяц",
+  "Sonraki ay":"Следующий месяц",
+  "seçilmedi":"не выбрано",
+  "tarih seçin":"выберите дату",
   "- # bölüm · # kalem · # hareket":"- # {раздел|раздела|разделов} · # {позиция|позиции|позиций} · # {движение|движения|движений}",
   "- # şartname":"- # {спецификация|спецификации|спецификаций}",
   "- # ürün (#) · stok ve alım değişmedi":"- # {товар|товара|товаров} (#) · склад и поступления не изменились",
