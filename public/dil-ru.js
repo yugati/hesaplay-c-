@@ -1700,6 +1700,7 @@ window.DIL_RU={
   "Binalar'da böyle bir kat yok - ad olduğu gibi yazılır":"В «Зданиях» такого этажа нет — название записывается как есть",
   "Binalar\" menüsünden aktif hale getirebilirsiniz":"Их можно сделать активными в меню «Здания»",
   "Binalara Dön":"К зданиям",
+  "Sayfa bilgisi":"О странице",
   "binanın dışıdır (çatı ve kat içi hariç) ve yönlere ayrılır. Oluşum adı rakam içeremez ve kat adıyla çakışamaz":"вне здания (кроме кровли и внутренних помещений этажей) и делятся по направлениям. Название образования не может содержать цифры и совпадать с названием этажа",
   "Binanın toplam hedefi - Kısa Rapor ile aynı başlıklar, oda/kat kırılımı yok":"Общая цель по зданию — те же заголовки, что в кратком отчёте, без разбивки по помещениям/этажам",
   "binası da kaldırılır":"здание тоже удаляется",
