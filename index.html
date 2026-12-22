@@ -5214,14 +5214,12 @@ tr.va-uye:has(+tr.va-uye) td.va-dal::before{content:"";position:absolute;left:31
 /* tutanak PDF karti: dosya rozeti doluyken de surukleme isigi yansin */
 .tut-card.uzerinde{outline:2px dashed var(--amber);outline-offset:-6px;background:color-mix(in srgb,var(--amber) 5%,transparent)}
 .img-prev{width:100%;max-height:170px;object-fit:contain;border-radius:8px;background:var(--bg)}
-/* BES FOTOGRAF IZGARASI (malzeme formu + toplu ekleme kutusu): bes kutu yan yana, dar
-   ekranda uce / ikiye duser. Kutular esit yukseklikte kalsin diye sabit yukseklik verilir. */
-.frow.foto5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+/* BES FOTOGRAF IZGARASI (uc kutuphanenin formu + toplu ekleme kutulari): bes kutu yan yana,
+   dar pencerede (kabin genisligine gore) uce / ikiye duser. Kutular esit yukseklikte kalsin diye sabit yukseklik verilir. */
+.frow.foto5{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(124px,calc((100% - 40px) / 5)),1fr));gap:10px}
 .frow.foto5 .drop{height:112px;padding:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;overflow:hidden}
 .frow.foto5 .drop .img-prev{max-height:94px}
 .frow.foto5 input{padding:8px 9px;font-size:12px}
-@media (max-width:820px){.frow.foto5{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:520px){.frow.foto5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .file-pill{display:inline-flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);padding:8px 12px;border-radius:9px;font-size:12px;font-family:var(--mono)}
 /* MAKINE PARCA LISTESI (bkz. aplAc) - satir dugmesi sayiyla genisler */
 .mini-btn.apl-btn{width:auto;min-width:28px;padding:0 6px;gap:4px}
@@ -20707,12 +20705,7 @@ function openMaterialModal(id,keepReturn){
       <textarea id="mt_tek" rows="3" placeholder="Koruma Sınıfı: IP44&#10;Gerilim: 380V">${m?esc(matTekYazi(m)):''}</textarea></div>
     <!-- BES FOTOGRAF: 1. kutu ana fotograftir (listelerdeki kucuk resim). Kayitta bos kutular
          kapanir (bkz. saveMaterial) - yalniz 4. kutu doluysa o fotograf ana fotograf olur. -->
-    <div class="frow foto5">${[1,2,3,4,5].map(s=>{ const k=mtFotoId(s), cur=modalImgAl(s);
-      return `<div><label>Fotoğraf${s>1?' '+s:''}${s===1?bilgiHtml('En çok 5 fotoğraf. Kutuya tıklayıp dosya seçin ya da alttaki kutuya internetten resim linki yapıştırın. İlk fotoğraf listelerde görünen ana fotoğraftır; diğerlerine büyük görünümde sağ/sol okla geçilir.'):''}</label>
-        <div class="drop ${cur?'has':''}" id="${k.drop}" onclick="document.getElementById('${k.file}').click()">${cur?`<img class="img-prev" src="${esc(cur)}">`:phIco()+'<div style="margin-top:6px">Fotoğraf ekleyin</div>'}</div>
-        <input type="file" id="${k.file}" accept="image/*" class="hidden" onchange="pickImgN(event,'${k.drop}',${s})">
-        <input id="${k.url}" style="margin-top:7px" placeholder="resim linki: https://..." value="${cur&&/^https?:/i.test(cur)?esc(cur):''}" onchange="setMatImgUrlN(this.value,${s})"></div>`; }).join('')}
-    </div>
+    ${foto5FormHtml('mt')}
     ${usage.length?`<p style="font-size:11px;color:var(--dim);font-family:var(--mono)">Bu malzeme ${usage.length} şartnamede kullanılıyor. Değişiklik hepsini etkiler.</p>`:''}
   </div><div class="modal-foot"><button class="btn btn-ghost" onclick="matModalClose()">İptal</button><button class="btn btn-add" id="mt_kaydet" onclick="saveMaterial(${m?`'${m.id}'`:'null'})">Kaydet</button></div></div></div>`;
   document.body.insertAdjacentHTML('beforeend',html);
@@ -20899,18 +20892,7 @@ async function saveMaterial(id){ if(!guard('editMaterial'))return;
   // linkle eklenmis fotograf silinir. Yalnizca onchange'e guvenilmez (alan temizlenip dogrudan
   // Kaydet'e basildiginda tetiklenmeyebilir). Dosyadan yuklenen (data:) fotograf etkilenmez -
   // onun linki bu kutuda hic gorunmez, bos kutu yuklenmis fotografi silmemeli.
-  for(let s=1;s<=FOTO_ADET;s++){
-    const urlNow=String((document.getElementById(mtFotoId(s).url)||{}).value||'').trim(), cur=modalImgAl(s);
-    if(!urlNow && cur && /^https?:\/\//i.test(cur)) modalImgYaz(s,null);
-  }
-  /* BOS KUTULAR KAPANIR: dolu fotograflar sirasi bozulmadan one kayar. Listelerdeki kucuk
-     resim yalniz img alanini okur - 1. kutu bos birakilip 3.'ye konan fotograf yoksa hicbir
-     listede gorunmezdi. fotoYama = kayda yazilacak bes alan (bos olanlar null). Formun
-     kendi durumuna (modalImg...) dokunulmaz: kayit basarisiz olursa kutular ekrandaki
-     yerleriyle kalir, ikinci Kaydet yanlis kutunun linkini silmez. */
-  const fotoYama={};
-  { const dolu=[]; for(let s=1;s<=FOTO_ADET;s++){ const u=modalImgAl(s); if(u) dolu.push(u); }
-    for(let s=1;s<=FOTO_ADET;s++) fotoYama[fotoAlan(s)]=dolu[s-1]||null; }
+  const fotoYama=foto5FormOku('mt');   // bes fotograf: link alani denetimi + bos kutularin kapanmasi
   // BIRIM ETIKETI: formdaki secim; alan yoksa (eski form) aktif birim. Sunucuya giden
   // sarmalayici da bos etiketi aktif birimle doldurur (src/supabase.js matBirimDamga).
   const birim=String((document.getElementById('mt_birim')||{}).value||'')||window.AKTIF_BIRIM||'';
@@ -21217,7 +21199,7 @@ function topmVarSet(i,j,k,v){ const r=_topmR(i); if(!r)return; const s=r.varyant
 
 /* ── FOTOGRAF: dosyadan (compressImg ile kucultulup base64) veya link ── */
 // kutunun bes fotografi kayit sirasina: dolu olanlar one kayar, kalan alanlar null (bkz. saveMaterial)
-function _topmFotoSira(r){ const l=fotoList(r), o={}; for(let s=1;s<=FOTO_ADET;s++) o[fotoAlan(s)]=l[s-1]||null; return o; }
+function _topmFotoSira(r){ return fotoSira(r); }
 function topmImgHtml(i,slot){
   const r=_topmR(i); const cur=r[fotoAlan(slot)]; const d='topmImg'+slot+'_'+i;
   return `<div class="drop ${cur?'has':''}" id="${d}" onclick="document.getElementById('${d}_f').click()">${cur?`<img class="img-prev" src="${esc(cur)}">`:phIco()+'<div style="margin-top:6px">Fotoğraf ekleyin</div>'}</div>
@@ -21358,12 +21340,12 @@ const KUNYE_SUTUN=[
      bkz. esKodSutunu. Bos hucre aileden cikarmaz. */
   {b:'Ürün Ailesi',       w:28},
   {b:'Aile Değerleri',    w:30},
-  /* 3-5. FOTOGRAF (22 Ara): yalniz proje kunyesinde. Resim Linki 2'nin yanina DEGIL buraya
-     eklendi - bastaki sutunlar sartname Excel'i ve mobilizasyon dosyasiyla ayni sirada kalsin.
+  /* 3-5. FOTOGRAF (22 Ara): iki kutuphanede de var. Resim Linki 2'nin yanina DEGIL buraya
+     eklendi - bastaki sutunlar sartname Excel'iyle ayni sirada kalsin.
      Okuyucular basliga gore bulur, sira onemli degil. */
-  {b:'Resim Linki 3',     w:40, projeOnly:true},
-  {b:'Resim Linki 4',     w:40, projeOnly:true},
-  {b:'Resim Linki 5',     w:40, projeOnly:true},
+  {b:'Resim Linki 3',     w:40},
+  {b:'Resim Linki 4',     w:40},
+  {b:'Resim Linki 5',     w:40},
   {b:'Ortak Bölümler',    w:20, projeOnly:true, sistem:true},
   {b:'Kaç Şartnamede',    w:13, projeOnly:true, sistem:true},
   {b:'Şartnameler',       w:30, projeOnly:true, sistem:true},
@@ -22387,7 +22369,7 @@ let _TOPG=null;
 /* BAKIYE ALANI YOK: bu sayfa yalnizca KUNYE tanimlar. Stok girisi belgeye
    baglidir, tek kapisi Mobilizasyon > Siparis / Irsaliye'dir (bkz. geciciBakiye). */
 function _topgBosSatir(){ return {ad:'',adRu:'',kod:'',grup:'',marka:'',unit:'',renk:'',cins:'',barkod:'',parca:'',
-  standart:'',weight:'',tags:'',altCodes:'',note:'',note2:'',tek:[],img:null,img2:null,err:'',not:'',uyari:''}; }
+  standart:'',weight:'',tags:'',altCodes:'',note:'',note2:'',tek:[],img:null,img2:null,img3:null,img4:null,img5:null,err:'',not:'',uyari:''}; }
 /* unit BOS baslar - kutu "ADET" placeholder'ini gosterir, kullanici yazmazsa
    kaydederken varsayilir (bkz. asagidaki kayit adimi). Kutuya gercek deger
    olarak 'ADET' YAZILMAZ - dokunulmamis kutu dokunulmamis gorunmeli. */
@@ -22397,7 +22379,7 @@ function topgSatirDolu(r){
     ||String(r.marka||'').trim()||String(r.renk||'').trim()||String(r.cins||'').trim()||String(r.barkod||'').trim()
     ||String(r.standart||'').trim()||String(r.weight||'').trim()||String(r.tags||'').trim()
     ||String(r.altCodes||'').trim()||String(r.note||'').trim()||String(r.note2||'').trim()
-    ||String(r.parca==null?'':r.parca).trim()||r.img||r.img2);
+    ||String(r.parca==null?'':r.parca).trim()||fotoList(r).length);
 }
 function topgRenkler(){
   return [...new Set([...(((DB.gecici&&DB.gecici.lib)||[]).map(x=>(x.renk||'').trim()).filter(Boolean)),
@@ -22482,14 +22464,14 @@ async function topgMarkaYeni(i){
   toast('Marka listeye eklendi: '+ad);
 }
 
-/* --- FOTOGRAF: kutu basina tek gorsel (ambar kaydinda img tektir) --- */
-function _topgImgAl(r,slot){ return slot===2?r.img2:r.img; }
-function _topgImgYaz(r,slot,v){ if(slot===2) r.img2=v; else r.img=v; }
+/* --- FOTOGRAF: kutu basina bes gorsel (img, img2 ... img5 - bkz. fotoAlan) --- */
+function _topgImgAl(r,slot){ return r[fotoAlan(slot)]; }
+function _topgImgYaz(r,slot,v){ r[fotoAlan(slot)]=v; }
 function topgImgHtml(i,slot){
   const cur=_topgImgAl(_topgR(i)||{},slot), d='topgImg'+slot+'_'+i;
   return `<div class="drop ${cur?'has':''}" id="${d}" onclick="document.getElementById('${d}_f').click()">${cur?`<img class="img-prev" src="${esc(cur)}">`:phIco()+'<div style="margin-top:6px">Fotoğraf ekleyin</div>'}</div>
     <input type="file" id="${d}_f" accept="image/*" class="hidden" onchange="topgPickImg(${i},event,${slot})">
-    <input style="margin-top:7px" placeholder="veya resim linki: https://..." value="${cur&&/^https?:/i.test(cur)?esc(cur):''}" onchange="topgImgUrl(${i},this.value,${slot})">`;
+    <input style="margin-top:7px" placeholder="resim linki: https://..." value="${cur&&/^https?:/i.test(cur)?esc(cur):''}" onchange="topgImgUrl(${i},this.value,${slot})">`;
 }
 function topgImgCiz(i,slot){
   const r=_topgR(i); if(!r)return;
@@ -22524,7 +22506,7 @@ function topgImgUrl(i,v,slot){
    oyle (bkz. TOPM_XLS_BASLIK). */
 const TOPG_XLS_BASLIK=kunyeGirilebilir(true).map(c=>c.b);
 const TOPG_XLS_GENIS=kunyeGirilebilir(true).map(c=>({wch:c.w}));
-const TOPG_YAPISTIR_SUTUN=['ad','standart','kod','barkod','marka','weight','note','note2','tags','img','img2','unit','grup','altCodes'];
+const TOPG_YAPISTIR_SUTUN=['ad','standart','kod','barkod','marka','weight','note','note2','tags','img','img2','unit','grup','altCodes','img3','img4','img5'];
 /* Kunye sayfasinda YER ALMAYAN iki sekme: girilebilen OZELLIKLER (Renk, Malzeme
    Cinsi, Paket Ici Adet, Ad (RU) ve serbest satirlar) ve AMBAR STOK (bakiye -
    kunye bilgisi degil, ambarin kendi verisi). */
@@ -22537,7 +22519,7 @@ function topgYapistirAc(){
     <div class="modal-head"><h3>Excel'den Yapıştır</h3><button class="mini-btn" onclick="closeModal()">x</button></div>
     <div class="modal-body">
       <p class="t-meta" style="margin-bottom:9px;line-height:1.6">Excel'den kopyaladığınız satırları aşağıya yapıştırın - her satır bir malzeme kutusu olur. Sütun sırası (ambar Excel raporuyla aynı):<br>
-      <b style="font-family:var(--mono);font-size:11px">Malzeme İsmi · Standart Numarası · Ürün Kodu · Barkod · Marka · Ağırlık (kg) · Not · Diğer Not · Etiket · Resim Linki · Resim Linki 2 · Birim · Kategori · Eş Kodlar</b><br>
+      <b style="font-family:var(--mono);font-size:11px">Malzeme İsmi · Standart Numarası · Ürün Kodu · Barkod · Marka · Ağırlık (kg) · Not · Diğer Not · Etiket · Resim Linki · Resim Linki 2 · Birim · Kategori · Eş Kodlar · Resim Linki 3 · Resim Linki 4 · Resim Linki 5</b><br>
       Renk, Malzeme Cinsi, Paket İçi Adet ve Ad (RU) artık sütun değil - kutunun <b>Özellikler</b> bölümünden girilir. Bakiye de künyeye ait değildir.<br>
       Sağdaki sütunları boş bırakabilirsiniz.</p>
       <textarea id="topgYapistirKutu" rows="9" placeholder="BC1-3505-2011&#9;5X32A ERKEK FİŞ 380V IP44&#9;Вилка 5x32A 380В&#9;FİŞ&#9;BEMIS&#9;ADET&#9;8698523950838&#9;Kırmızı&#9;PLASTİK&#9;86" style="font-family:var(--mono);font-size:12px"></textarea>
@@ -22557,7 +22539,7 @@ function topgYapistirUygula(){
     const h=sat.split('\t'), r=_topgBosSatir();
     TOPG_YAPISTIR_SUTUN.forEach((k,ix)=>{
       const v=String(h[ix]==null?'':h[ix]).trim(); if(!v)return;
-      if(k==='img'||k==='img2') r[k]=/^https?:\/\//i.test(v)?v:null;
+      if(/^img\d?$/.test(k)) r[k]=/^https?:\/\//i.test(v)?v:null;
       else r[k]=(k==='parca')?_topgSayiHucre(v):v;
     });
     f.rows.push(r);
@@ -22930,6 +22912,7 @@ function topgExcelDosya(e){
     const iPar =pick('paket ici adet','paket icindeki adet','parca bakiye','parca','koli ici');
     const iImg =pick('resim linki','resim_linki','resim url','fotograf linki','image_url','imageurl','resim','fotograf','foto','image','gorsel');
     const iImg2=pick('resim linki 2','resim_linki_2','resim url 2','fotograf linki 2','fotograf 2','image_url_2','image2','photo2');
+    const iImgEk=[3,4,5].map(n=>pick('resim linki '+n,'resim_linki_'+n,'resim url '+n,'fotograf linki '+n,'fotograf '+n,'image_url_'+n,'image'+n,'photo'+n));
     const vaS=vaExcelSutunlari(pick);   // Urun Ailesi + Aile Degerleri (varsa) - kayitta uygulanir
     if(iAd<0){ toast('Sayfada "Malzeme İsmi" sütunu yok - şablonu indirip kullanın','err'); return; }
     let veri=rows.slice(h+1).filter(r=>r&&r.some(c=>String(c).trim()!==''));
@@ -22974,6 +22957,7 @@ function topgExcelDosya(e){
       const im=al(iImg), im2=al(iImg2);
       r.img=/^https?:\/\//i.test(im)?im:null;         // gomulu/base64 gorsel hucreye sigmaz
       r.img2=/^https?:\/\//i.test(im2)?im2:null;
+      iImgEk.forEach((ix,j)=>{ const u=String(al(ix)||'').trim(); r['img'+(j+3)]=/^https?:\/\//i.test(u)?u:null; });
       { const va=vaKutuDeger(al(vaS.ad),al(vaS.deg)); if(va) r.va=va; }   // Urun Ailesi - kayitta uygulanir
       f.rows.push(r); eklenen++;
     });
@@ -23082,7 +23066,7 @@ function _topgSatirCoz(r,i,gorulen){
     standart:String(r.standart||'').trim(),weight:wRaw!==''?Number(wRaw):null,
     tags:parseTagsCell(r.tags),altCodes:parseTagsCell(r.altCodes),note:String(r.note||'').trim(),note2:String(r.note2||'').trim(),
     tek:(Array.isArray(r.tek)?r.tek:[]).filter(t=>t&&(String(t.k||'').trim()||String(t.v||'').trim())),
-    parca:parRaw!==''?Number(parRaw):0,img:lnk(r.img),img2:lnk(r.img2),
+    parca:parRaw!==''?Number(parRaw):0,...fotoSira(r,lnk),
     createdAt:simdi,updatedAt:simdi}};
 }
 // TUMUNU EKLE: gecerli kutular tek istekte yazilir, hatali kutular sayfada kalir
@@ -23197,10 +23181,7 @@ function topgCardHtml(i){
       <textarea rows="2" placeholder="Koruma Sınıfı: IP44" oninput="topgTekIn(${i},this.value)">${esc((r.tek||[]).map(t=>t.k+': '+t.v).join('\n'))}</textarea></div>
     <!-- AMBAR BOLUGU KALDIRILDI: acilis bakiyesi diye bir sey yok artik. Stok
          yalnizca Siparis / Irsaliye ile girer (bkz. geciciBakiye). -->
-    <div class="frow two">
-      <div><label>Ürün Fotoğrafı</label>${topgImgHtml(i,1)}</div>
-      <div><label>Fotoğraf 2 <span class="t-meta">(opsiyonel)</span></label>${topgImgHtml(i,2)}</div>
-    </div>
+    <div class="frow foto5">${[1,2,3,4,5].map(sl=>`<div><label>Fotoğraf${sl>1?' '+sl:''}</label>${topgImgHtml(i,sl)}</div>`).join('')}</div>
   </div>`;
 }
 function renderTopluGeciciPage(){
@@ -38988,8 +38969,38 @@ function fotoList(x){ if(!x) return []; const l=[]; for(let s=1;s<=FOTO_ADET;s++
 function modalImgAl(slot){ return slot>=3?modalImgEk[slot-3]:(slot===2?modalImg2:modalImg); }
 function modalImgYaz(slot,v){ if(slot>=3) modalImgEk[slot-3]=v; else if(slot===2) modalImg2=v; else modalImg=v; }
 function pickImgN(e,dropId,slot){ const f=e.target.files[0]; if(!f)return; compressImg(f,d=>{ modalImgYaz(slot,d); const el=document.getElementById(dropId); if(!el)return; el.classList.add('has'); el.innerHTML=`<img class="img-prev" src="${d}">`; }); }
-// malzeme formundaki kutu / link alani kimlikleri: 1 ve 2 eski adlariyla kalir (baska yerlerden doldurulur)
-function mtFotoId(slot){ const n=slot>1?slot:''; return {drop:'mtImg'+n+'Drop',file:'mtImg'+n+'Input',url:'mt_img'+n+'Url'}; }
+/* UC KUTUPHANE FORMUNUN ORTAK FOTOGRAF BOLUMU (22 Ara): Proje malzemesi (pre 'mt'),
+   Mobilizasyon ('l') ve Arac ve Gerec kunyesi ('k') ayni bes kutuyu kullanir.
+   Kutu / link alani kimlikleri: 1 ve 2 eski adlariyla kalir (mtImgDrop, mt_img2Url...). */
+function fotoKimlik(pre,slot){ const n=slot>1?slot:''; return {drop:pre+'Img'+n+'Drop',file:pre+'Img'+n+'Input',url:pre+'_img'+n+'Url'}; }
+function mtFotoId(slot){ return fotoKimlik('mt',slot); }
+const foto5UrlIds=pre=>[1,2,3,4,5].map(s=>fotoKimlik(pre,s).url);
+// form acilirken: kaydin bes fotografi formun durumuna (modalImg / modalImg2 / modalImgEk) alinir
+function foto5FormAc(x){ for(let s=1;s<=FOTO_ADET;s++) modalImgYaz(s,(x&&x[fotoAlan(s)])||null); }
+function foto5FormHtml(pre){
+  return `<div class="frow foto5">${[1,2,3,4,5].map(s=>{ const k=fotoKimlik(pre,s), cur=modalImgAl(s);
+    return `<div><label>Fotoğraf${s>1?' '+s:''}${s===1?bilgiHtml('En çok 5 fotoğraf. Kutuya tıklayıp dosya seçin ya da alttaki kutuya internetten resim linki yapıştırın. İlk fotoğraf listelerde görünen ana fotoğraftır; diğerlerine büyük görünümde sağ/sol okla geçilir.'):''}</label>
+      <div class="drop ${cur?'has':''}" id="${k.drop}" onclick="document.getElementById('${k.file}').click()">${cur?`<img class="img-prev" src="${esc(cur)}">`:phIco()+'<div style="margin-top:6px">Fotoğraf ekleyin</div>'}</div>
+      <input type="file" id="${k.file}" accept="image/*" class="hidden" onchange="pickImgN(event,'${k.drop}',${s})">
+      <input id="${k.url}" style="margin-top:7px" placeholder="resim linki: https://..." value="${cur&&/^https?:/i.test(cur)?esc(cur):''}" onchange="applyImgUrl(this.value,'${k.drop}',${s})"></div>`; }).join('')}</div>`;
+}
+/* KAYIT ANI. (1) LINK ALANI - son soz alanin kaydetme anindaki degeridir: link kutusu
+   bosaltilmissa linkle eklenmis fotograf silinir (onchange gec kalabilir). Dosyadan
+   yuklenen (data:) fotograf etkilenmez. (2) BOS KUTULAR KAPANIR: dolu fotograflar sirasi
+   bozulmadan one kayar - listelerdeki kucuk resim yalniz img alanini okur. Donen nesne
+   kayda yazilacak bes alandir (bos olanlar null). Formun durumuna dokunulmaz: kayit
+   basarisiz olursa kutular ekrandaki yerleriyle kalir. */
+function foto5FormOku(pre){
+  const dolu=[];
+  for(let s=1;s<=FOTO_ADET;s++){
+    const urlNow=String((document.getElementById(fotoKimlik(pre,s).url)||{}).value||'').trim(); let cur=modalImgAl(s);
+    if(!urlNow && cur && /^https?:\/\//i.test(cur)){ modalImgYaz(s,null); cur=null; }
+    if(cur) dolu.push(cur);
+  }
+  const o={}; for(let s=1;s<=FOTO_ADET;s++) o[fotoAlan(s)]=dolu[s-1]||null; return o;
+}
+// toplu ekleme kutulari (uc kutuphane): kutunun bes fotografi kayit sirasina; gec = kabul edilen deger suzgeci
+function fotoSira(r,gec){ const l=fotoList(r).map(u=>gec?gec(u):u).filter(Boolean), o={}; for(let s=1;s<=FOTO_ADET;s++) o[fotoAlan(s)]=l[s-1]||null; return o; }
 // fotograf kutusunu bos haline dondurur - render2pdf'in resim karsiligi
 function matImgDropReset(dropId){ const el=document.getElementById(dropId); if(!el) return; el.classList.remove('has'); el.innerHTML=phIco()+'<div style="margin-top:6px">Fotoğraf ekleyin</div>'; }
 // malzeme modalinda internetten resim linki yapistirma (Excel'deki "Resim Linki" sutununun
@@ -40711,19 +40722,10 @@ function openLibModal(id){ if(!canEdit('gecici')) return; modalImg=null; const x
     <!-- AMBAR BOLUGU KALDIRILDI: bakiye artik kunyede saklanmaz, hareketlerden
          turetilir (bkz. geciciBakiye). Bu form yalnizca malzemeyi TANIMLAR; miktar
          Mobilizasyon > Siparis / Irsaliye ile girer, Sahaya Sevk ile cikar. -->
-    <div class="frow"><label>Ürün Fotoğrafı <span class="t-meta">(dosya seçin veya internetten resim linki yapıştırın)</span></label>
-      <div class="drop ${x&&x.img?'has':''}" id="lImgDrop" onclick="document.getElementById('lImgInput').click()">${x&&x.img?`<img class="img-prev" src="${x.img}">`:phIco()+'<div style="margin-top:6px">Fotoğraf ekleyin</div>'}</div>
-      <input type="file" id="lImgInput" accept="image/*" class="hidden" onchange="pickImg(event,'lImgDrop')">
-      <input id="l_imgUrl" style="margin-top:7px" placeholder="veya resim linki: https://..." value="${x&&x.img&&/^https?:/i.test(x.img)?esc(x.img):''}" onchange="setLibImgUrl(this.value)"></div>
-    <div class="frow"><label>Ürün Fotoğrafı 2 <span class="t-meta">(opsiyonel - iki fotoğraf varsa büyütülen görüntüde sağ/sol okla geçilir)</span></label>
-      <div class="drop ${x&&x.img2?'has':''}" id="lImg2Drop" onclick="document.getElementById('lImg2Input').click()">${x&&x.img2?`<img class="img-prev" src="${x.img2}">`:phIco()+'<div style="margin-top:6px">Fotoğraf ekleyin</div>'}</div>
-      <input type="file" id="lImg2Input" accept="image/*" class="hidden" onchange="pickImg2(event,'lImg2Drop')">
-      <input id="l_img2Url" style="margin-top:7px" placeholder="veya resim linki: https://..." value="${x&&x.img2&&/^https?:/i.test(x.img2)?esc(x.img2):''}" onchange="setLibImgUrl2(this.value)"></div>
+    ${(foto5FormAc(x),foto5FormHtml('l'))}
   </div><div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">İptal</button><button class="btn btn-add" id="l_kaydet" onclick="saveLib(${x?`'${x.id}'`:'null'})">Kaydet</button></div></div></div>`;
   document.body.insertAdjacentHTML('beforeend',html);
   renderTagsBox('l');
-  if(x&&x.img) modalImg=x.img;
-  if(x&&x.img2) modalImg2=x.img2;
 }
 // resim linki yapistirma - proje malzeme modaliyle ayni uygulayici (bkz. applyImgUrl)
 function setLibImgUrl(v){ applyImgUrl(v,'lImgDrop',1); }
@@ -40736,8 +40738,7 @@ async function saveLib(id){ if(_libKaydediyor) return;   // cift tik: ikinci kay
   /* LINK ALANI BOSALTILDI = fotografi kaldir. applyImgUrl bunu onchange'de yapiyor ama
      kullanici alani silip dogrudan Kaydet'e basarsa onchange gec kalabilir - burada da
      bakilir (proje malzeme modalindaki ayni onlem). */
-  if(!al('l_imgUrl') && modalImg && /^https?:\/\//i.test(modalImg)) modalImg=null;
-  if(!al('l_img2Url') && modalImg2 && /^https?:\/\//i.test(modalImg2)) modalImg2=null;
+  const fotoYama=foto5FormOku('l');
   const wRaw=al('l_weight');
   if(wRaw!==''&&isNaN(Number(wRaw))){toast("Ağırlık sayısal olmalı","err");return;}
   // etiket: cip listesi + kutuda onaylanmadan kalan metin (proje formuyla ayni davranis)
@@ -40746,7 +40747,7 @@ async function saveLib(id){ if(_libKaydediyor) return;   // cift tik: ikinci kay
   const data={ad,adRu:al('l_adru'),kod:al('l_kod'),grup:al('l_grup'),marka:al('l_marka'),unit:birimSecOku('l_unit')||'ADET',renk:al('l_renk'),cins:al('l_cins'),barkod:al('l_barkod'),parca:Number(al('l_parca'))||0,
     standart:al('l_standart'),weight:wRaw!==''?Number(wRaw):null,tags:modalTags.slice(),altCodes:parseTagsCell(al('l_altcodes')),note:al('l_note'),note2:al('l_note2'),
     tek:_libTekOku(al('l_tek')),
-    img:modalImg,img2:modalImg2};
+    ...fotoYama};
   /* STOK KODU = KIMLIK -> ENGEL. Toplu Malzeme Ekle sayfasiyla (bkz. _topgImza /
      _topgKayit) AYNI kural: ayni stok kodu iki ayri kaleme verilemez; kodsuz kalemde
      ad + marka kimliktir. Bu form eskiden hic bakmiyordu - toplu sayfanin reddettigi
@@ -40964,7 +40965,7 @@ async function geciciTasimaGeriAl(id){
      kod        -> Urun Kodu          barkod -> Barkod        marka -> Marka (ortak liste)
      grup       -> Kategori (listede yoksa "+ Yeni kategori" olarak hazir gelir)
      tags       -> Etiket cipleri     altCodes -> Es Kodlar   unit -> Birim (ortak sozluk)
-     standart / weight / note / note2 / img / img2 -> ayni adli alanlar
+     standart / weight / note / note2 / img ... img5 -> ayni adli alanlar
      renk, cins, parca, tek -> proje kunyesinde karsiligi yok: Diger Not'a satir satir yazilir
    BAKIYE KOPYALANMAZ: ambar stoku tasariya ozeldir, proje kutuphanesinde miktar tutulmaz.
    PROJEDE ESI VARSA form acilmaz: kunye o kayda tasindi diye isaretlenir (onayla). Daha once
@@ -41026,10 +41027,10 @@ async function geciciProjeyeTasi(id){
   modalTags=vaFormEtiket('gecici',x).slice(); renderTagsBox('mt');
   modalVaryant={alanlar:[],satirlar:(x.altCodes||[]).filter(Boolean).map(k=>({kod:String(k),d:[]}))}; varyantKutuCiz();
   // fotograflar: onizleme kutusu dogrudan doldurulur (link alani yalnizca http linklerde)
-  const foto=(u,dropId,urlId,slot)=>{ if(!u) return; if(slot===2) modalImg2=u; else modalImg=u;
+  const foto=(u,dropId,urlId,slot)=>{ if(!u) return; modalImgYaz(slot,u);
     const el=document.getElementById(dropId); if(el){ el.classList.add('has'); el.innerHTML=`<img class="img-prev" src="${u}">`; }
     if(/^https?:/i.test(u)) al(urlId,u); };
-  foto(x.img,'mtImgDrop','mt_imgUrl',1); foto(x.img2,'mtImg2Drop','mt_img2Url',2);
+  for(let s=1;s<=FOTO_ADET;s++){ const k=fotoKimlik('mt',s); foto(x[fotoAlan(s)],k.drop,k.url,s); }
   // TASIMA SECIMI: varsayilan acik; kaldirilirsa eskisi gibi kopya (iki kutuphanede ayri kayit)
   _GP_TASI=null;
   const govde=(document.getElementById('mt_code')||{closest:()=>null}).closest('.modal-body');
@@ -41348,7 +41349,7 @@ function exportLibExcel(){
     x.ad||'', x.standart||'', x.kod||'', x.barkod||'', x.marka||'',
     x.weight!=null&&x.weight!==''?x.weight:'', x.note||'', x.note2||'', formatTagsCell(x.tags),
     lnk(x.img), lnk(x.img2), birimAd(x.unit), x.grup||'', formatTagsCell(x.altCodes),
-    vaExcelAd('gecici',x), vaExcelDeger('gecici',x),
+    vaExcelAd('gecici',x), vaExcelDeger('gecici',x), lnk(x.img3), lnk(x.img4), lnk(x.img5),
     x.createdAt?fmtDate(x.createdAt):'', x.updatedAt?fmtDate(x.updatedAt):'']));
   const ws=XLSX.utils.aoa_to_sheet(head);
   ws['!cols']=kunyeGenis(true).slice();
@@ -41847,19 +41848,12 @@ function openAletLibModal(id){ if(!canEdit('alet')) return;
     <div class="frow"><label>Madde</label><input id="k_madde" value="${x?esc(x.madde||''):''}" placeholder="örn. 12"></div>
     <div id="k_ozBox">${agaFormHtml(x?x.grup:'',x?x.ozellik:null,'k','')}</div>
     <div class="frow"><label>Not</label><textarea id="k_note" placeholder="Teknik özellik, kalibrasyon aralığı, aksesuar...">${x?esc(x.note||''):''}</textarea></div>
-    <div class="frow"><label>Alet Fotoğrafı  <span class="t-meta">(dosya seçin veya internetten resim linki yapıştırın)</span></label>
-      <div class="drop ${x&&x.img?'has':''}" id="kImgDrop" onclick="document.getElementById('kImgInput').click()">${x&&x.img?`<img class="img-prev" src="${x.img}">`:phIco()+'<div style="margin-top:6px">Fotoğraf ekleyin</div>'}</div>
-      <input type="file" id="kImgInput" accept="image/*" class="hidden" onchange="pickImg(event,'kImgDrop')">
-      <input id="k_imgUrl" style="margin-top:7px" placeholder="veya resim linki: https://..." value="${x&&x.img&&/^https?:/i.test(x.img)?esc(x.img):''}" onchange="setAletLibImgUrl(this.value)"></div>
-    <div class="frow"><label>Alet Fotoğrafı 2  <span class="t-meta">(opsiyonel - 2 fotoğraf girilirse büyütülen görüntüde sağ/sol okla geçiş yapılır)</span></label>
-      <div class="drop ${x&&x.img2?'has':''}" id="kImg2Drop" onclick="document.getElementById('kImg2Input').click()">${x&&x.img2?`<img class="img-prev" src="${x.img2}">`:phIco()+'<div style="margin-top:6px">Fotoğraf ekleyin</div>'}</div>
-      <input type="file" id="kImg2Input" accept="image/*" class="hidden" onchange="pickImg2(event,'kImg2Drop')">
-      <input id="k_img2Url" style="margin-top:7px" placeholder="veya resim linki: https://..." value="${x&&x.img2&&/^https?:/i.test(x.img2)?esc(x.img2):''}" onchange="setAletLibImgUrl2(this.value)"></div>
+    ${(foto5FormAc(x),foto5FormHtml('k'))}
     ${x?(()=>{ const kul=DB.alet.items.filter(i=>i.libId===x.id).length;
       return kul?`<p style="font-size:11px;color:var(--dim);font-family:var(--mono)">Bu künye ${kul} alet kaydında kullanılıyor. Değişiklik hepsini etkiler.</p>`:''; })():''}
   </div><div class="modal-foot"><button class="btn btn-ghost" onclick="aletLibModalClose()">İptal</button><button class="btn btn-add" id="k_kaydet" onclick="saveAletLib(${x?`'${x.id}'`:'null'})">Kaydet</button></div></div></div>`;
   document.body.insertAdjacentHTML('beforeend',html);
-  setModalGuard(()=>formDoluMu(['k_kod','k_grup','k_ad','k_marka','k_barkod','k_renk','k_olcu','k_agirlik','k_madde','k_note','k_imgUrl','k_img2Url'],modalImg||modalImg2),aletLibModalClose);
+  setModalGuard(()=>formDoluMu(['k_kod','k_grup','k_ad','k_marka','k_barkod','k_renk','k_olcu','k_agirlik','k_madde','k_note',...foto5UrlIds('k')],modalImg||modalImg2||modalImgEk.some(Boolean)),aletLibModalClose);
 }
 let _aletLibKaydediyor=false;
 async function saveAletLib(id){ if(_aletLibKaydediyor) return;   // cift tik: ikinci kayit olmasin
@@ -41873,14 +41867,11 @@ async function saveAletLib(id){ if(_aletLibKaydediyor) return;   // cift tik: ik
   if(kod && aletLib().some(l=>l.id!==id && (l.kod||'').toLowerCase()===kod.toLowerCase())){
     toast("Bu ürün kodu kütüphanede zaten var","err"); return; }
   // FOTOGRAF LINKI - son soz ALANIN kaydetme anindaki degeridir (bkz. saveMaterial)
-  const imgUrlNow=String((document.getElementById('k_imgUrl')||{}).value||'').trim();
-  if(!imgUrlNow && modalImg && /^https?:\/\//i.test(modalImg)) modalImg=null;
-  const img2UrlNow=String((document.getElementById('k_img2Url')||{}).value||'').trim();
-  if(!img2UrlNow && modalImg2 && /^https?:\/\//i.test(modalImg2)) modalImg2=null;
+  const fotoYama=foto5FormOku('k');
   const ozR=agaOzOku('k_ozBox',g('k_grup')); if(ozR.err){ toast(ozR.err,'err'); return; }
   const data={kod,ad,grup:g('k_grup'),marka:g('k_marka'),birim:g('k_birim')||'ADET',barkod:g('k_barkod'),
     renk:g('k_renk'),olcu:g('k_olcu'),agirlik:agirlikRaw!==''?Number(agirlikRaw):null,madde:g('k_madde'),
-    note:g('k_note'),img:modalImg,img2:modalImg2,ozellik:ozR.oz};
+    note:g('k_note'),...fotoYama,ozellik:ozR.oz};
   let entity;
   /* ISLEM PERDESI (bkz. wperdeAc, saveLib ile ayni kalip): tek istek, olculebilir
      ilerleme yok (belirsiz); gecikme 250: hizli biten kayitta perde hic gorunmez.
@@ -42283,7 +42274,7 @@ function exportAletExcel(){ const items=DB.alet.items; if(items.length===0){toas
    varsa kutu hata verir, ustune yazilmaz.
    =================================================================== */
 let _TOPA=null;
-function _topaBosSatir(){ return {kod:'',ad:'',grup:'',marka:'',birim:'',barkod:'',renk:'',olcu:'',agirlik:'',madde:'',note:'',img:null,img2:null,ozellik:{},err:''}; }
+function _topaBosSatir(){ return {kod:'',ad:'',grup:'',marka:'',birim:'',barkod:'',renk:'',olcu:'',agirlik:'',madde:'',note:'',img:null,img2:null,img3:null,img4:null,img5:null,ozellik:{},err:''}; }
 // grup ozellik degeri (bkz. agaFormHtml) - kutu grubu degisince blok yeniden cizilir, girilenler kalir
 function topaOz(i,ad,v){ const r=_topaR(i); if(!r)return; if(!r.ozellik) r.ozellik={}; if(String(v||'').trim()) r.ozellik[ad]=v; else delete r.ozellik[ad]; }
 // birim BOS baslar - "ADET" yalnizca placeholder'da gorunur, kaydederken varsayilir (bkz. saveAletLib fallback)
@@ -42292,7 +42283,7 @@ function topaSatirDolu(r){
   return !!(String(r.kod||'').trim()||String(r.ad||'').trim()||String(r.grup||'').trim()
     ||String(r.marka||'').trim()||String(r.barkod||'').trim()||String(r.renk||'').trim()
     ||String(r.olcu||'').trim()||String(r.agirlik||'').trim()||String(r.madde||'').trim()
-    ||String(r.note||'').trim()||r.img||r.img2);
+    ||String(r.note||'').trim()||fotoList(r).length);
 }
 function openTopluAletPage(){
   if(!canCreate('alet')){ toast('Araç ve Gereç kütüphanesine yeni alet ekleme yetkiniz yok','err'); return; }
@@ -42365,14 +42356,14 @@ async function topaMarkaYeni(i){
   toast('Marka listeye eklendi: '+ad);
 }
 
-/* --- FOTOGRAF: kutu basina tek gorsel (kunyede img tektir) --- */
-function _topaImgAl(r,slot){ return slot===2?r.img2:r.img; }
-function _topaImgYaz(r,slot,v){ if(slot===2) r.img2=v; else r.img=v; }
+/* --- FOTOGRAF: kutu basina bes gorsel (img, img2 ... img5 - bkz. fotoAlan) --- */
+function _topaImgAl(r,slot){ return r[fotoAlan(slot)]; }
+function _topaImgYaz(r,slot,v){ r[fotoAlan(slot)]=v; }
 function topaImgHtml(i,slot){
   const cur=_topaImgAl(_topaR(i)||{},slot), d='topaImg'+slot+'_'+i;
   return `<div class="drop ${cur?'has':''}" id="${d}" onclick="document.getElementById('${d}_f').click()">${cur?`<img class="img-prev" src="${esc(cur)}">`:phIco()+'<div style="margin-top:6px">Fotoğraf ekleyin</div>'}</div>
     <input type="file" id="${d}_f" accept="image/*" class="hidden" onchange="topaPickImg(${i},event,${slot})">
-    <input style="margin-top:7px" placeholder="veya resim linki: https://..." value="${cur&&/^https?:/i.test(cur)?esc(cur):''}" onchange="topaImgUrl(${i},this.value,${slot})">`;
+    <input style="margin-top:7px" placeholder="resim linki: https://..." value="${cur&&/^https?:/i.test(cur)?esc(cur):''}" onchange="topaImgUrl(${i},this.value,${slot})">`;
 }
 function topaImgCiz(i,slot){
   const r=_topaR(i); if(!r)return;
@@ -42400,15 +42391,15 @@ function topaImgUrl(i,v,slot){
 /* --- SUTUN DUZENI: Excel raporu (exportAletLibExcel), sablon ve yapistirma AYNI
    sirayi kullanir. Foto/Kayit raporun SISTEM ureten sutunlaridir, sablonda yoktur -
    Resim Linki 1-2 onlarin yerine, elle doldurulabilir olarak eklendi. --- */
-const TOPA_XLS_BASLIK=['Ürün Kodu','Malzeme Adı ve Özelliği','Grup','Marka/Model','Birim','Barkod','Renk','Ölçü ve Boyut','Ağırlık','Madde','Not','Resim Linki','Resim Linki 2','Ürün Ailesi','Aile Değerleri'];
-const TOPA_XLS_GENIS=[{wch:14},{wch:32},{wch:18},{wch:18},{wch:8},{wch:16},{wch:12},{wch:18},{wch:9},{wch:9},{wch:24},{wch:40},{wch:40},{wch:34},{wch:30}];
-const TOPA_YAPISTIR_SUTUN=['kod','ad','grup','marka','birim','barkod','renk','olcu','agirlik','madde','note','img','img2'];
+const TOPA_XLS_BASLIK=['Ürün Kodu','Malzeme Adı ve Özelliği','Grup','Marka/Model','Birim','Barkod','Renk','Ölçü ve Boyut','Ağırlık','Madde','Not','Resim Linki','Resim Linki 2','Ürün Ailesi','Aile Değerleri','Resim Linki 3','Resim Linki 4','Resim Linki 5'];
+const TOPA_XLS_GENIS=[{wch:14},{wch:32},{wch:18},{wch:18},{wch:8},{wch:16},{wch:12},{wch:18},{wch:9},{wch:9},{wch:24},{wch:40},{wch:40},{wch:34},{wch:30},{wch:40},{wch:40},{wch:40}];
+const TOPA_YAPISTIR_SUTUN=['kod','ad','grup','marka','birim','barkod','renk','olcu','agirlik','madde','note','img','img2','img3','img4','img5'];
 function topaYapistirAc(){
   const html=`<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:640px">
     <div class="modal-head"><h3>Excel'den Yapıştır</h3><button class="mini-btn" onclick="closeModal()">x</button></div>
     <div class="modal-body">
       <p class="t-meta" style="margin-bottom:9px;line-height:1.6">Excel'den kopyaladığınız satırları aşağıya yapıştırın - her satır bir alet kutusu olur. Sütun sırası:<br>
-      <b style="font-family:var(--mono);font-size:11px">Ürün Kodu · Malzeme Adı ve Özelliği · Grup · Marka/Model · Birim · Barkod · Renk · Ölçü ve Boyut · Ağırlık · Madde · Not · Resim Linki · Resim Linki 2</b><br>
+      <b style="font-family:var(--mono);font-size:11px">Ürün Kodu · Malzeme Adı ve Özelliği · Grup · Marka/Model · Birim · Barkod · Renk · Ölçü ve Boyut · Ağırlık · Madde · Not · Resim Linki · Resim Linki 2 · Resim Linki 3 · Resim Linki 4 · Resim Linki 5</b><br>
       Sağdaki sütunları boş bırakabilirsiniz.</p>
       <textarea id="topaYapistirKutu" rows="9" placeholder="121491&#9;Darbeli Matkap 18V / SDS-Plus&#9;ELEKTRİKLİ EL ALETİ&#9;Bosch&#9;ADET" style="font-family:var(--mono);font-size:12px"></textarea>
     </div>
@@ -42427,7 +42418,7 @@ function topaYapistirUygula(){
     const h=sat.split('\t'), r=_topaBosSatir();
     TOPA_YAPISTIR_SUTUN.forEach((k,ix)=>{
       const v=String(h[ix]==null?'':h[ix]).trim(); if(!v)return;
-      if(k==='img'||k==='img2') r[k]=/^https?:\/\//i.test(v)?v:null;
+      if(/^img\d?$/.test(k)) r[k]=/^https?:\/\//i.test(v)?v:null;
       else r[k]=v;
     });
     f.rows.push(r);
@@ -42588,6 +42579,7 @@ function topaExcelDosya(e){
     const ozBas=(rows[h]||[]).map((hh,ix)=>{ const t=String(hh||'').trim(); const m=/^[öo]zellik\s*:\s*(.+)$/i.exec(t); return {ix,ad:m?m[1].trim():t,acik:!!m}; }).filter(b=>b.ad);
     const iImg =pick('resim linki','resim_linki','image_url','imageurl','resim url','resim','fotograf linki','fotograf','foto','photo','image','gorsel');
     const iImg2=pick('resim linki 2','resim_linki_2','resim url 2','fotograf linki 2','fotograf 2','image_url_2','image2','photo2');
+    const iImgEk=[3,4,5].map(n=>pick('resim linki '+n,'resim_linki_'+n,'resim url '+n,'fotograf linki '+n,'fotograf '+n,'image_url_'+n,'image'+n,'photo'+n));
     if(iAd<0){ toast('Sayfada "Malzeme Adı ve Özelliği" sütunu yok - şablonu indirip kullanın','err'); return; }
     let veri=rows.slice(h+1).filter(r=>r&&r.some(c=>String(c).trim()!==''));
     if(!veri.length){ toast('Dosyada veri satırı yok','err'); return; }
@@ -42613,6 +42605,7 @@ function topaExcelDosya(e){
       const im=al(iImg), im2=al(iImg2);
       r.img=/^https?:\/\//i.test(im)?im:null;
       r.img2=/^https?:\/\//i.test(im2)?im2:null;
+      iImgEk.forEach((ix,j)=>{ const u=al(ix); r['img'+(j+3)]=/^https?:\/\//i.test(u)?u:null; });
       f.rows.push(r); eklenen++;
     });
     if(!eklenen&&!mevcut.n){ toast('Okunabilir alet satırı bulunamadı','err'); return; }
@@ -42661,7 +42654,7 @@ function _topaSatirCoz(r,i,gorulen){
   return {alet:{id:uid(),kod,ad,grup:String(r.grup||'').trim(),marka:String(r.marka||'').trim(),
     birim:String(r.birim||'').trim()||'ADET',barkod:String(r.barkod||'').trim(),renk:String(r.renk||'').trim(),
     olcu:String(r.olcu||'').trim(),agirlik:agirlikRaw!==''?Number(agirlikRaw):null,madde:String(r.madde||'').trim(),
-    note:String(r.note||'').trim(),img:lnk(r.img),img2:lnk(r.img2),ozellik:_topaOzCoz(r)}};
+    note:String(r.note||'').trim(),...fotoSira(r,lnk),ozellik:_topaOzCoz(r)}};
 }
 // toplu kutudaki ozellik: sayi alani sayiya cevrilir, bos degerler atilir
 function _topaOzCoz(r){ const oz={}; const alan=agaAlanlar(r.grup); const src=(r.ozellik&&typeof r.ozellik==='object')?r.ozellik:{};
@@ -42754,10 +42747,7 @@ function topaCardHtml(i){
     <div class="frow"><label>Madde</label><input value="${esc(r.madde)}" placeholder="örn. 12" oninput="topaIn(${i},'madde',this.value)"></div>
     <div id="topaOz_${i}">${agaFormHtml(r.grup,r.ozellik,'topa'+i,`oninput="topaOz(${i},this.dataset.ozad,this.value)" onchange="topaOz(${i},this.dataset.ozad,this.value)"`)}</div>
     <div class="frow"><label>Not</label><textarea placeholder="Teknik özellik, kalibrasyon aralığı, aksesuar..." oninput="topaIn(${i},'note',this.value)">${esc(r.note)}</textarea></div>
-    <div class="frow two">
-      <div><label>Alet Fotoğrafı</label>${topaImgHtml(i,1)}</div>
-      <div><label>Alet Fotoğrafı 2 <span class="t-meta">(opsiyonel)</span></label>${topaImgHtml(i,2)}</div>
-    </div>
+    <div class="frow foto5">${[1,2,3,4,5].map(sl=>`<div><label>Fotoğraf${sl>1?' '+sl:''}</label>${topaImgHtml(i,sl)}</div>`).join('')}</div>
   </div>`;
 }
 function renderTopluAletPage(){
