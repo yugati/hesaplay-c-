@@ -8337,5 +8337,8 @@ window.DIL_RU={
   "Mobilizasyon künyesini düzenleme yetkiniz yok - künye işaretlenmedi":"Нет прав на изменение карточки мобилизации — карточка не помечена",
   "Mobilizasyon künyesini düzenleme yetkiniz yok":"Нет прав на изменение карточки мобилизации",
   "Mobilizasyon künyesi işaretlenemedi":"Не удалось пометить карточку мобилизации",
-  "Taşıma geri alındı":"Перенос отменён"
+  "Taşıma geri alındı":"Перенос отменён",
+  "En çok # fotoğraf. Kutuya tıklayıp dosya seçin ya da alttaki kutuya internetten resim linki yapıştırın. İlk fotoğraf listelerde görünen ana fotoğraftır; diğerlerine büyük görünümde sağ/sol okla geçilir":"Не более # фото. Нажмите на поле и выберите файл или вставьте ссылку на изображение в поле ниже. Первое фото — основное, оно показывается в списках; остальные листаются стрелками влево/вправо в увеличенном виде",
+  "resim linki: https":"ссылка на изображение: https",
+  "Malzeme Adı · Ürün Kodu · Barkod · Marka · Standart No · Ağırlık · Birim · Kategori · Etiket · Eş Kodlar · Proje · Not · Diğer Not · Resim Linki · Resim Linki # · Resim Linki # · Resim Linki # · Resim Linki #":"Название материала · Код товара · Штрихкод · Марка · № стандарта · Вес · Ед. изм. · Категория · Метка · Экв. коды · Проект · Примечание · Другое примечание · Ссылка на изображение · Ссылка на изображение # · Ссылка на изображение # · Ссылка на изображение # · Ссылка на изображение #"
 };
