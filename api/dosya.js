@@ -32,6 +32,10 @@ const TURLER = {
      kendisi saklanir - sartname sonradan guncellenince ayni dosya "Yeniden Dagit" ile
      tekrar dagitilir. Yalniz Excel uzantilari. */
   kks: { kova: 'belgeler', uzantilar: ['xlsx', 'xls', 'xlsm'] },
+  /* Makine PARCA LISTESININ patlatilmis cizimi (index.html aplCizimSec): Araç ve Gereç
+     kunyesine bagli. Uretici cizimi cogu zaman PDF; sahada cekilen fotograf ya da
+     ekran goruntusu de olabilir - ikisi de kabul edilir. */
+  cizim: { kova: 'belgeler', uzantilar: ['pdf', 'jpg', 'jpeg', 'png', 'webp'] },
   model: { kova: 'bina-modelleri', uzantilar: ['glb', 'gltf'] },
 }
 

@@ -503,6 +503,9 @@ const BELGE_YETKI = {
   /* Ozel Kod Yukle'nin kayitli KKS listesi (Excel): kalemlerin kirilimini yazan islemle
      ayni yetki - sartname kalemini duzenleyebilen kullanici listesini de saklayabilir. */
   kks: ['proje', ['update', 'create']],
+  /* Makine parca listesinin patlatilmis cizimi: listeyi kaydeden islemle ayni yetki
+     (alet kunyesi guncelleme - bkz. index.html aplKaydet). */
+  cizim: ['alet', ['update']],
 }
 function _permCheckAny(module, actions) {
   let son = null
@@ -558,6 +561,10 @@ window.SB_STRICT = {
   upsertMaterials:   guardedStrict('kutuphane', 'update', sbUpsertProjeMaterials),
   upsertGeciciLib:   guardedStrict('gecici', 'update', sbUpsertGeciciLibItems),
   upsertAletLib:     guardedStrict('alet', 'update', sbUpsertAletLibItems),
+  // Makine parca listesi (index.html aplKaydet): yeni parca kunyesi + makine kunyesi.
+  // Hata yutulmaz - yarim kalan kayit 'kaydedildi' gorunmesin.
+  insertGeciciLib:   guardedStrict('gecici', 'create', sbInsertGeciciLibItems),
+  updateAletLib:     guardedStrict('alet', 'update', sbUpdateAletLibItem),
 }
 
 // ─── Gunluk Isler ────────────────────────────────────────────────────────────
