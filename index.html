@@ -9937,6 +9937,7 @@ function hesapDizin(ad,dizi,kur){
 function render(){
   hesapOnbellekAc();
   try{ _renderIc(); } finally{ hesapOnbellekKapat(); }
+  ozSecKur(document.getElementById('mainArea'));   // tema seciciler: yazilari + suzgec cubuklarindaki sarmalar
   gecisIzle();
   yolCiz();   // sabit yol cubugu (#yolBar) - cizimden sonra, durumdan turetilir
 }
@@ -9991,7 +9992,7 @@ function _renderIc(){
   if(PDEF){ mainYaz(m,renderDefinitions()); wireToolbar(); return; }
   if(PBINAY){ mainYaz(m,renderBinalarYonetim()); wireToolbar(); return; }
   if(PNEWORD){ mainYaz(m,renderNewOrderPage()); wireNewOrderPage(); return; }
-  if(PORD){ mainYaz(m,renderAllOrders()); ozSecEtiketle(m); wireToolbar(); return; }
+  if(PORD){ mainYaz(m,renderAllOrders()); wireToolbar(); return; }
   if(PCOMP){ mainYaz(m,renderCompanies()); wireToolbar(); return; }
   if(PEKIP){ mainYaz(m,renderEkipler()); wireToolbar(); return; }
   // ODA METRAJI tam sayfasi: acik sartname baglami + gecerli oda korunuyorsa gosterilir
@@ -10026,7 +10027,7 @@ function _renderIc(){
   if(PARAC){ mainYaz(m,renderAraclarPage()); wireToolbar(); return; }
   if(PEGL){ mainYaz(m,renderEglencePage()); wireToolbar(); return; }
   if(PFAT){ mainYaz(m,renderFaturaPage()); wireToolbar(); return; }
-  if(PIHT){ mainYaz(m,renderIhtiyacPage()); ozSecEtiketle(m); wireToolbar(); return; }
+  if(PIHT){ mainYaz(m,renderIhtiyacPage()); wireToolbar(); return; }
   if(PTUT){ mainYaz(m,renderTutanakPage()); wireToolbar(); return; }
   if(SEC==='proje'){
     if(!PBINA){ mainYaz(m,renderBinaSecim()); wireToolbar(); return; }
@@ -13099,6 +13100,19 @@ function ozSec(id,yerli,tkv){
     ?'<em></em><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>'
     :'<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'}</button></div>`;
 }
+/* CIZIMDEN SONRA SARMA: .oz-fb suzgec cubugundaki yerli <select>'ler ozSec ile ayni dugmeye
+   kavusur - suzgec cubuklarinin sablonlarina tek tek dokunmak gerekmez, kapsayiciya
+   sinif eklemek yeter. Kimlik sira numarasindan: ayni ekran yeniden cizilince odak
+   ayni sirdaki dugmeye doner (bkz. ozSecSonra). */
+function ozSecKur(kok){
+  if(!kok) return; let n=0;
+  kok.querySelectorAll('.oz-fb select:not(.gy-yerli)').forEach((sel,i)=>{
+    const k=document.createElement('div'); k.className='gy-sec-k';
+    sel.parentNode.insertBefore(k,sel); sel.classList.add('gy-yerli'); k.appendChild(sel);
+    k.insertAdjacentHTML('beforeend',ozSec('ozs_'+n++,'').replace(/^<div class="gy-sec-k">|<\/div>$/g,''));
+  });
+  ozSecEtiketle(kok);
+}
 function ozYerli(btn){ const k=btn&&btn.closest('.gy-sec-k'); return k?k.querySelector('.gy-yerli'):null; }
 function ozSecEtiketle(kok){
   (kok||document).querySelectorAll('.gy-sec-k>.gy-sec').forEach(b=>{
@@ -13107,8 +13121,9 @@ function ozSecEtiketle(kok){
     b.disabled=y.disabled;
     if(y.tagName==='SELECT'){
       const o=y.options[y.selectedIndex], t=o?o.textContent.trim():'—';
-      s.textContent=t; b.title=y.disabled?y.title:t;          // uzun unvan kutuda kesilir, ipucunda tam
-      b.classList.toggle('bos',!y.value);
+      s.textContent=t; b.title=y.title||t;          // kutunun kendi ipucu; yoksa secili metin (uzun unvan kutuda kesilir)
+      // suzgecte ilk secenek "suzme yok"tur (Tumu / Varsayilan, degeri 'all' olsa da): soluk durur
+      b.classList.toggle('bos',!y.value||(y.selectedIndex===0&&!!b.closest('.oz-fb')));
     }else{
       const t=giParcala(y.value);
       s.textContent=t?gyTarihTR(y.value):(y.dataset.bos||'tarih seçin'); b.classList.toggle('bos',!t);
@@ -19811,7 +19826,7 @@ function renderMaterialLib(){
   const birIds=[...new Set([...(_BIRIMLER||[]).map(b=>b.id),...Object.keys(birCounts),window.AKTIF_BIRIM].filter(Boolean))];
   const bf=matBirimF();
   if(!_BIRIMLER) birimListesiYukle().then(()=>{ if(PLIB) render(); });   // adlar gelince cipler yeniden yazilir
-  const filterbar=`<div class="ord-filterbar">
+  const filterbar=`<div class="ord-filterbar oz-fb">
     <div class="ord-f"><label>Birim</label><select onchange="setMatBirimF(this.value)" title="Ürünün GİRİLDİĞİ birim. Kütüphane tüm birimlerde ortaktır; bu süzgeç yalnızca listeyi daraltır"><option value="__tum" ${bf===''?'selected':''}>Tüm birimler</option>${birIds.map(b=>`<option value="${esc(b)}" ${bf===b?'selected':''}>${esc(birimAdiBul(b))} (${birCounts[b]||0})${b===window.AKTIF_BIRIM?' - aktif':''}</option>`).join('')}${birsizCount?`<option value="__yok" ${bf==='__yok'?'selected':''}>Etiketsiz (${birsizCount})</option>`:''}</select></div>
     <div class="ord-f"><label>Kategori</label><select onchange="setMatF('cat',this.value)"><option value="">Tümü</option>${cats.map(c=>`<option value="${esc(c)}" ${MATF.cat===c?'selected':''}>${esc(c)} (${catCounts[c]||0})</option>`).join('')}${uncatCount?`<option value="Kategorisiz" ${MATF.cat==='Kategorisiz'?'selected':''}>Kategorisiz (${uncatCount})</option>`:''}</select></div>
     <div class="ord-f"><label>Marka</label><select onchange="setMatF('brand',this.value)"><option value="">Tümü</option>${brands.map(b=>`<option value="${esc(b)}" ${MATF.brand===b?'selected':''}>${esc(b)}</option>`).join('')}</select></div>
@@ -20446,7 +20461,7 @@ function renderMaterialLibGecici(){
   const anyF=matAnyF();
   const tasM=geciciTasinmisSuzgec();
   const tasGizli=(tasM&&!GTASINDI_GOSTER)?gl.filter(tasM).length:0, tasVar=tasM?gl.some(tasM):false;
-  const filterbar=`<div class="ord-filterbar">
+  const filterbar=`<div class="ord-filterbar oz-fb">
     <div class="ord-f"><label>Grup</label><select onchange="setMatF('cat',this.value)"><option value="">Tümü</option>${grps.map(g=>`<option value="${esc(g)}" ${MATF.cat===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
     <div class="ord-f"><label>Marka</label><select onchange="setMatF('brand',this.value)"><option value="">Tümü</option>${brands.map(b=>`<option value="${esc(b)}" ${MATF.brand===b?'selected':''}>${esc(b)}</option>`).join('')}</select></div>
     ${renks.length?`<div class="ord-f"><label>Renk</label><select onchange="setMatF('renk',this.value)"><option value="">Tümü</option>${renks.map(r=>`<option value="${esc(r)}" ${MATF.renk===r?'selected':''}>${esc(r)}</option>`).join('')}</select></div>`:''}
@@ -20540,7 +20555,7 @@ function renderMaterialLibAlet(){
   const renks=[...new Set(all.map(x=>(x.renk||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr'));
   const units=[...new Set(all.map(x=>(x.birim||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr'));
   const anyF=matAnyF();
-  const filterbar=`<div class="ord-filterbar">
+  const filterbar=`<div class="ord-filterbar oz-fb">
     <div class="ord-f"><label>Grup</label><select onchange="setMatF('cat',this.value)"><option value="">Tümü</option>${grps.map(g=>`<option value="${esc(g)}" ${MATF.cat===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
     <div class="ord-f"><label>Marka</label><select onchange="setMatF('brand',this.value)"><option value="">Tümü</option>${brands.map(b=>`<option value="${esc(b)}" ${MATF.brand===b?'selected':''}>${esc(b)}</option>`).join('')}</select></div>
     ${units.length?`<div class="ord-f"><label>Birim</label><select onchange="setMatF('unit',this.value)"><option value="">Tümü</option>${units.map(u=>`<option value="${esc(u)}" ${MATF.unit===u?'selected':''}>${esc(u)}</option>`).join('')}</select></div>`:''}
@@ -31867,7 +31882,7 @@ function renderLibrary(){
   });
   const grps=libGroups(), markalar=libMarkalar(), renkler=libRenkler(), cinsler=libCinsler();
   const segBtn=(v,etiket,n,ip)=>`<button class="${LIBF.bak===v?'on':''}" onclick="setLibF('bak','${v}')" title="${esc(ip)}">${etiket}<i>${fmtNum(n)}</i></button>`;
-  const filterbar=`<div class="ord-filterbar">
+  const filterbar=`<div class="ord-filterbar oz-fb">
     <div class="ord-f"><label>Grup</label><select onchange="setGFilter(this.value)"><option value="">Tüm gruplar</option>${grps.map(g=>`<option value="${esc(g)}" ${GFILTER===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
     <div class="ord-f"><label>Marka</label><select onchange="setLibF('marka',this.value)"><option value="">Tümü</option>${markalar.map(m=>`<option value="${esc(m)}" ${LIBF.marka===m?'selected':''}>${esc(m)}</option>`).join('')}</select></div>
     ${renkler.length?`<div class="ord-f"><label>Renk</label><select onchange="setLibF('renk',this.value)"><option value="">Tümü</option>${renkler.map(r=>`<option value="${esc(r)}" ${LIBF.renk===r?'selected':''}>${esc(r)}</option>`).join('')}</select></div>`:''}
