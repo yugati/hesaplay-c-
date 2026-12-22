@@ -3390,6 +3390,8 @@ window.DIL_RU={
   "Girişi tamamlanmamış kâğıt - hiçbir hesaba girmez":"Незавершённый ввод листа — ни в какой расчёт не входит",
   "GitHub Dark":"GitHub тёмная",
   "GitHub Dark Dimmed":"GitHub тёмная приглушённая",
+  "Light Gray":"Светлая серая",
+  "Light'ın gri katmanlı sürümü: başlık ve sol menü gri, kartlar beyaz":"Серый вариант светлой темы: шапка и левое меню серые, карточки белые",
   "gittiği burada yazılır - katları farklı olabilir. Kodlar":"ушло полученное количество — указывается здесь, этажи могут различаться. Коды",
   "Gizle":"Скрыть",
   "gizle - tuval genişler":"скрыть — холст расширится",
