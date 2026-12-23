@@ -8371,5 +8371,24 @@ window.DIL_RU={
   "kutuda hata verir, üzerine yazmaz. İki istisna var: Excel'den yüklenen dosyada kodu ve adı kütüphanedekiyle aynı satırların":"выдаёт ошибку в карточке и не перезаписывается. Есть два исключения: в загруженном из Excel файле у строк, код и наименование которых совпадают с библиотекой, столбцы",
   "sütunları önizlenir ve mevcut kaleme işlenir (boş resim hücresi mevcut fotoğrafa dokunmaz) (aynı ad farklı stok koduyla serbesttir, barkod tekrarı yalnızca uyarır) - mevcut kalemin künyesini değiştirmek için":"показываются для предпросмотра и вносятся в существующую позицию (пустая ячейка фото не меняет текущее фото) (одинаковое наименование с другим кодом допускается, повтор штрихкода только предупреждает) - чтобы изменить карточку существующей позиции, используйте",
   "hücredeki Resim Linki ürün SAYFASI linki (Siemens sieportal) - resim olmadığı için alınmadı, mevcut fotoğraf korundu. Resmin kendi adresini yazın (tarayıcıda açınca yalnız resim görünen link":"ячеек «Ссылка на изображение» содержат ссылку на СТРАНИЦУ товара (Siemens sieportal) - не принято, так как это не изображение; текущее фото сохранено. Укажите адрес самого изображения (ссылку, по которой в браузере открывается только картинка)",
-  "hücredeki Resim Linki http(s) ile başlamıyor - alınmadı":"ячеек «Ссылка на изображение» не начинаются с http(s) - не принято"
+  "hücredeki Resim Linki http(s) ile başlamıyor - alınmadı":"ячеек «Ссылка на изображение» не начинаются с http(s) - не принято",
+  /* Mobilizasyon kutuphanesi toplu silme */
+  "Bu sayfadaki malzemelerin hepsini seç / bırak":"Выбрать / снять все материалы на этой странице",
+  "Ailenin # ürününü seç":"Выбрать # товаров семейства",
+  "# malzemenin seçimi kaldırıldı":"Снят выбор с # материалов",
+  "Seçili malzeme kalmadı":"Выбранных материалов не осталось",
+  "# tanesi kullanımda - bunlar ATLANACAK":"# из них используются - они будут ПРОПУЩЕНЫ",
+  "# malzemenin stok hareketi var (bakiye / giriş-çıkış geçmişi":"у # материалов есть складские движения (остаток / история приходов и расходов)",
+  "# malzeme bir sipariş / irsaliye satırında":"# материалов есть в строке заказа / накладной",
+  "# malzeme bir makinenin parça listesinde":"# материалов есть в списке запчастей машины",
+  "# malzeme Projeye taşınmış (künye bilerek tutulur":"# материалов перенесены в Проект (карточка сохраняется намеренно)",
+  "Gerekirse künyesinden tek tek silinebilir":"При необходимости их можно удалить по одному из карточки",
+  "Malzemeler siliniyor":"Материалы удаляются",
+  "malzeme silindi":"материалов удалено",
+  "Silinemedi":"Не удалось удалить",
+  "malzeme silindi, kalanı silinemedi":"материалов удалено, остальные удалить не удалось",
+  "kullanımda olduğu için atlandı":"пропущено, так как используются",
+  "# malzeme kütüphaneden KALICI olarak silinecek. Mobilizasyon kütüphanesi tüm projelerde ortaktır; bu ekran yalnız açık projenin stok hareketlerini görür. Devam edilsin mi":"# материалов будут БЕЗВОЗВРАТНО удалены из библиотеки. Библиотека Мобилизации общая для всех проектов; этот экран видит складские движения только открытого проекта. Продолжить?",
+  "Seçilenleri Sil - seçili # malzemeyi kütüphaneden siler; stok hareketi / siparişi olan, makine parça listesinde geçen ya da Projeye taşınmış olanlar atlanır":"Удалить выбранные - удаляет # выбранных материалов из библиотеки; материалы со складскими движениями / заказами, из списков запчастей машин или перенесённые в Проект пропускаются",
+  "Seçimi İptal Et - # malzemenin seçimini kaldırır; filtre ya da sayfa değiştiğinde ekranda görünmeyen seçimler de temizlenir":"Отменить выбор - снимает выбор с # материалов, включая не видимые на экране после смены фильтра или страницы"
 };

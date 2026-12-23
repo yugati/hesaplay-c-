@@ -114,6 +114,7 @@ import {
   sbInsertGeciciLibItems,
   sbUpdateGeciciLibItem,
   sbDeleteGeciciLibItem,
+  sbDeleteGeciciLibToplu,
   sbUpsertGeciciLibItems,
   sbGetGeciciMoves,
   sbInsertGeciciMove,
@@ -564,6 +565,9 @@ window.SB_STRICT = {
   // Makine parca listesi (index.html aplKaydet): yeni parca kunyesi + makine kunyesi.
   // Hata yutulmaz - yarim kalan kayit 'kaydedildi' gorunmesin.
   insertGeciciLib:   guardedStrict('gecici', 'create', sbInsertGeciciLibItems),
+  // Mobilizasyon toplu silme (index.html delSelectedGecici): hata yutulmaz - yarim kalan
+  // silme 'silindi' gorunmesin, cagiran silinen parcalari bellekten dusurur
+  deleteGeciciLib:   guardedStrict('gecici', 'delete', sbDeleteGeciciLibToplu),
   updateAletLib:     guardedStrict('alet', 'update', sbUpdateAletLibItem),
 }
 

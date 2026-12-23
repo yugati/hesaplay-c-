@@ -1173,6 +1173,8 @@ export async function sbDeleteProjeLokasyonlar(ids) {
 }
 // Toplu kurulum geri alma: kalem / malzeme icin de ayni parcali silme (tek tek istek yerine)
 export async function sbDeleteProjeSpecsToplu(ids) { if (ids && ids.length) await sbSilParcali('proje_specs', ids) }
+// Mobilizasyon kutuphanesi toplu silme (index.html delSelectedGecici): ayni parcali silme
+export async function sbDeleteGeciciLibToplu(ids) { if (ids && ids.length) await sbSilParcali('gecici_lib', ids) }
 export async function sbDeleteProjeMaterialsToplu(ids) { if (ids && ids.length) await sbSilParcali('proje_materials', ids) }
 // Toplu kurulum (Excel): ayni kayitlar tek tek degil BAYT+SATIR limitli parcalar halinde yazilir.
 // Ekleme mevcut satirla cakisirsa (ayni id) hata verir; upsert mevcut satiri gunceller.

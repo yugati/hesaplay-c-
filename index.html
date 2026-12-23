@@ -10871,7 +10871,7 @@ function mukGit(gi){
   _MUK=null; closeModal(); PARAC=false; _BRM=null;
   MATF={scope:kut.id,cat:'',brand:'',unit:'',tag:'',img:'',renk:'',cins:'',sort:''};
   if(kut.id==='proje') MATF.birim='';   // birim suzgeci grubun bir uyesini gizlemesin
-  _matUsageFilter='all'; _matSel.clear(); _markaSel.clear(); _matPage=0;
+  _matUsageFilter='all'; _matSel.clear(); _geciciSel.clear(); _markaSel.clear(); _matPage=0;
   if(isAdmin()){ if(kut.id==='proje') ids.forEach(id=>_matSel.add(id)); if(kut.id==='marka') ids.forEach(id=>_markaSel.add(id)); }
   openMaterialLib(); SEARCH=ara; render();
 }
@@ -15981,7 +15981,7 @@ function renderSidebar(){
     +groups+'<div class="sb-sep"></div>'+arac+eglence;
 }
 function openMaterialLib(){ if(!panelleriKapat()) return; PLIB=true; SEARCH=""; render(); }
-function closeMaterialLib(){ PLIB=false; _matSel.clear(); _markaSel.clear(); render(); }
+function closeMaterialLib(){ PLIB=false; _matSel.clear(); _geciciSel.clear(); _markaSel.clear(); render(); }
 
 /* ============ KULLANICI YONETIMI (admin) ============ */
 async function openUsers(){
@@ -19392,6 +19392,7 @@ async function delSartname(id){ if(!guard('define'))return;
   render(); toast("Şartname silindi");
 }
 let _matSel=new Set();
+let _geciciSel=new Set();   // Mobilizasyon listesinde kutucukla secilenler (toplu silme) - bkz. delSelectedGecici
 // Kutuphane yapisal filtre paneli (Tum Siparisler ile ayni desen).
 // scope: 'proje' = sartname malzemeleri, 'gecici' = Mobilizasyon kutuphanesi.
 // Iki kapsam AYRI listelerdir, birbirine karismaz; kapsam degisince filtreler sifirlanir.
@@ -19399,7 +19400,7 @@ let MATF={scope:'proje',cat:'',brand:'',unit:'',tag:'',img:'',renk:'',cins:'',so
 function setMatF(k,v){ MATF[k]=v; render(); }
 function setMatScope(s){ if(MATF.scope===s)return;
   MATF={scope:s,cat:'',brand:'',unit:'',tag:'',img:'',renk:'',cins:'',sort:''};
-  _matUsageFilter='all'; _matSel.clear(); _markaSel.clear(); SEARCH=''; render(); }
+  _matUsageFilter='all'; _matSel.clear(); _geciciSel.clear(); _markaSel.clear(); SEARCH=''; render(); }
 /* SIRALAMA FILTRE DEGILDIR: "Filtreyi Temizle" listeyi DARALTAN olculeri kaldirir,
    secilen sirayi (MATF.sort) korur - sira gorunumu daraltmaz, yalnizca duzenler ve
    secim kutuda yazili durdugu icin kullanici nerede oldugunu zaten gorur. Ayni
@@ -20531,6 +20532,9 @@ function renderMaterialLibGecici(){
   const anyF=matAnyF();
   const tasM=geciciTasinmisSuzgec();
   const tasGizli=(tasM&&!GTASINDI_GOSTER)?gl.filter(tasM).length:0, tasVar=tasM?gl.some(tasM):false;
+  // TOPLU SILME: kutucuklar yalniz silme yetkisi olana gorunur (bkz. delSelectedGecici)
+  const secim=can('delete',{mod:'gecici'});
+  if(!secim&&_geciciSel.size) _geciciSel.clear();
   const filterbar=`<div class="ord-filterbar oz-fb">
     <div class="ord-f"><label>Grup</label><select onchange="setMatF('cat',this.value)"><option value="">Tümü</option>${grps.map(g=>`<option value="${esc(g)}" ${MATF.cat===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
     <div class="ord-f"><label>Marka</label><select onchange="setMatF('brand',this.value)"><option value="">Tümü</option>${brands.map(b=>`<option value="${esc(b)}" ${MATF.brand===b?'selected':''}>${esc(b)}</option>`).join('')}</select></div>
@@ -20550,16 +20554,19 @@ function renderMaterialLibGecici(){
   </div>`;
   let rows='';
   if(libAll.length===0){
-    rows=`<tr><td colspan="7"><div class="empty" style="padding:30px"><p>${anyF?'Eşleşen malzeme yok':'Mobilizasyon kütüphanesi boş'}</p><span style="font-size:12px">Mobilizasyon bölümünden malzeme ekleyin</span></div></td></tr>`;
+    rows=`<tr><td colspan="${secim?8:7}"><div class="empty" style="padding:30px"><p>${anyF?'Eşleşen malzeme yok':'Mobilizasyon kütüphanesi boş'}</p><span style="font-size:12px">Mobilizasyon bölümünden malzeme ekleyin</span></div></td></tr>`;
   } else {
     // gr: acik varyant ailesinin uyesi olarak cizilirken o grup (sol cizgi + deger cipi)
     const satir=(x,gr)=>{
       const thumb=x.img?`<img class="thumb" src="${x.img}" onclick="lightbox(${lbCall(fotoList(x))})" onerror="this.outerHTML=phThumb()">`:phThumb();
+      const sec=secim&&_geciciSel.has(x.id);
+      const kutu=secim?`<td style="width:34px;text-align:center" onclick="event.stopPropagation()"><input type="checkbox" class="mat-check" ${sec?'checked':''} onclick="event.stopPropagation();toggleGeciciSel('${x.id}')"></td>`:'';
       const dot=x.renk?`<span class="color-dot" style="background:${renkHex(x.renk)}"></span>`:'';
       // marker: matLibGeciciFiltered'in baktigi alanlar; listede olmayanlar (standart, etiket, es kod) iz olarak
       const iz=(MKR.acik&&SEARCH&&![x.ad,x.adRu,x.kod,x.barkod,x.marka,x.grup,x.renk,x.cins].some(v=>markVarMi(v,SEARCH)))
         ?markGizliIz([['Standart',x.standart],['Etiket',x.tags||[]],['Eş kod',x.altCodes||[]]],SEARCH):'';
-      return `<tr${gr?' class="va-uye"':''}><td${gr?' class="va-dal"':''}>${thumb}</td>
+      const cls=[gr?'va-uye':'',sec?'row-sel':''].filter(Boolean).join(' ');
+      return `<tr${cls?` class="${cls}"`:''}>${kutu}<td${gr?' class="va-dal"':''}>${thumb}</td>
         <td><div class="t-name">${gr?vaUyeCip(gr.aile,x):''}${markIsaret(x.ad,SEARCH)}${(tasM&&tasM(x))?geciciTasindiEtiket():''}</div>${x.adRu?`<div class="t-name-ru">${markIsaret(x.adRu,SEARCH)}</div>`:''}<div class="t-code">${markIsaret(x.kod||'-',SEARCH)}</div>${iz}</td>
         <td><span class="grp-tag">${markIsaret(x.grup||'-',SEARCH)}</span></td>
         <td class="t-meta">${markIsaret(x.marka||'-',SEARCH)}</td>
@@ -20571,7 +20578,7 @@ function renderMaterialLibGecici(){
     };
     grs.forEach(gr=>{
       if(gr.tip==='urun'){ rows+=satir(gr.x); return; }
-      rows+=vaAileSatirHtml('gecici',gr,5,false);
+      rows+=vaAileSatirHtml('gecici',gr,5,secim);
       if(vaAcikMi('gecici',gr.aile.id)) gr.uyeler.forEach(x=>{ rows+=satir(x,gr); });
     });
   }
@@ -20581,15 +20588,17 @@ function renderMaterialLibGecici(){
     ${matScopeBar()}
     <div class="matlib-filterbar">
     <div class="toolbar">${searchBox('Malzeme ara...')}
-      ${canCreate('gecici')?`<button class="btn btn-ciplak" title="Excel'den İçe Aktar - Toplu Malzeme Ekleme sayfasını açar ve seçtiğiniz Excel dosyasının satırlarını kutulara döker; kütüphaneye yazma orada Tümünü Ekle ile olur. Kütüphanede zaten olan satırların yalnız varyant ailesi (Ürün Ailesi / Aile Değerleri) işlenir, önce önizlenir. Dışa aktarılan dosya ve şablon aynı yapıdadır, ikisi de yüklenebilir" aria-label="Excel'den içe aktar" onclick="topgExcelIceAktar()">${icoXlsIc()}</button>`:''}
+      ${canCreate('gecici')?`<button class="btn btn-ciplak" title="Excel'den İçe Aktar - Toplu Malzeme Ekleme sayfasını açar ve seçtiğiniz Excel dosyasının satırlarını kutulara döker; kütüphaneye yazma orada Tümünü Ekle ile olur. Kütüphanede zaten olan satırların yalnız varyant ailesi (Ürün Ailesi / Aile Değerleri) ve Resim Linki 1-5 hücreleri işlenir, önce önizlenir. Dışa aktarılan dosya ve şablon aynı yapıdadır, ikisi de yüklenebilir" aria-label="Excel'den içe aktar" onclick="topgExcelIceAktar()">${icoXlsIc()}</button>`:''}
       <button class="btn btn-ciplak" title="Excel'e Dışa Aktar - mobilizasyon kütüphanesinin tamamını Excel dosyası olarak indirir: Ambar (künye), Ozellikler, Ambar Stok, Hareketler ve dosyanın nasıl kullanılacağını anlatan OKUBENİ sayfaları. Dosya Toplu Malzeme Ekleme ekranına geri yüklenebilir" aria-label="Excel'e dışa aktar" onclick="exportLibExcel()">${icoXlsDis()}</button>
       ${canCreate('gecici')?`<button class="btn btn-ciplak" title="Toplu Malzeme Ekleme - formdaki tüm alanlar kutu halinde tek sayfada; her kutu bir yeni malzeme, Excel şablonundan ya da yapıştırarak da doldurabilirsiniz" aria-label="Toplu malzeme ekleme" onclick="openTopluGeciciPage()">${icoTopluMal()}</button>
       <button class="btn btn-ciplak" title="Mobilizasyon kütüphanesine yeni malzeme ekle" aria-label="Malzeme ekle" onclick="openLibModal()">${icoMalEkle()}</button>`:''}
-      ${VA_KUT.gecici.yetki()?`<button class="btn btn-ciplak" title="Varyant Ailesi - ayrı ürünleri (örn. İkaz Yeleği S, M, L, XL; İş Ayakkabısı 40-44) tek ailede bağlar; listede tek satır olur, künyede beden çipleriyle kardeş ürüne ve bakiyesine geçilir. Benzer adlı ürünler pencerede öneri olarak gelir" aria-label="Varyant ailesi" onclick="vaAc('gecici')">${icoVaryantAile()}</button>`:''}</div>
+      ${VA_KUT.gecici.yetki()?`<button class="btn btn-ciplak" title="Varyant Ailesi - ayrı ürünleri (örn. İkaz Yeleği S, M, L, XL; İş Ayakkabısı 40-44) tek ailede bağlar; listede tek satır olur, künyede beden çipleriyle kardeş ürüne ve bakiyesine geçilir. Benzer adlı ürünler pencerede öneri olarak gelir" aria-label="Varyant ailesi" onclick="vaAc('gecici')">${icoVaryantAile()}</button>`:''}
+      ${secim&&_geciciSel.size>0?`<button class="btn btn-ciplak" title="Seçimi İptal Et - ${_geciciSel.size} malzemenin seçimini kaldırır; filtre ya da sayfa değiştiğinde ekranda görünmeyen seçimler de temizlenir" aria-label="Seçimi iptal et" onclick="clearGeciciSel()">${icoSecimIptal()}</button>`:''}
+      ${secim&&_geciciSel.size>0?`<button class="btn btn-ciplak sil" title="Seçilenleri Sil - seçili ${_geciciSel.size} malzemeyi kütüphaneden siler; stok hareketi / siparişi olan, makine parça listesinde geçen ya da Projeye taşınmış olanlar atlanır" aria-label="Seçilenleri sil" onclick="delSelectedGecici()">${icoSecimSil()}<b class="ciplak-say">${_geciciSel.size}</b></button>`:''}</div>
     <div style="margin-top:10px">${filterbar}</div>
     ${pgbar}
     </div>
-    <div class="tablewrap"><table><thead><tr><th></th><th>Malzeme / Kod</th><th>Grup</th><th>Marka</th><th>Renk</th><th>Barkod</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="tablewrap"><table><thead><tr>${secim?`<th style="width:34px;text-align:center"><input type="checkbox" class="mat-check" title="Bu sayfadaki malzemelerin hepsini seç / bırak" ${(()=>{const v=geciciVisibleIds();return v.length>0&&v.every(id=>_geciciSel.has(id))?'checked':'';})()} onclick="toggleGeciciSelAll()"></th>`:''}<th></th><th>Malzeme / Kod</th><th>Grup</th><th>Marka</th><th>Renk</th><th>Barkod</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
   </div>`;
 }
 /* ===================================================================
@@ -34879,8 +34888,9 @@ function vaAileSatirHtml(src,gr,kolon,secim){
   const ozet=g.eksen.map(e=>{ const d=e.deger, fazla=d.length>14?d.length-12:0;
     return `<span class="va-oz"><i>${esc(e.ad)}</i>${(fazla?d.slice(0,12):d).map(v=>`<em>${markIsaret(v,SEARCH)}</em>`).join('')}${fazla?`<em class="va-oz-fazla">+${fmtNum(fazla)}</em>`:''}</span>`; }).join('')
     +vaAileEtiketHtml(src,g);
-  const hepsi=secim&&gr.uyeler.every(x=>_matSel.has(x.id));
-  const kutu=secim?`<td style="width:34px;text-align:center" onclick="event.stopPropagation()"><input type="checkbox" class="mat-check" ${hepsi?'checked':''} title="Ailenin ${fmtNum(gr.uyeler.length)} ürününü seç" onclick="event.stopPropagation();vaAileSec('${g.id}')"></td>`:'';
+  const SEL=src==='gecici'?_geciciSel:_matSel, secFn=src==='gecici'?'geciciAileSec':'vaAileSec';
+  const hepsi=secim&&gr.uyeler.every(x=>SEL.has(x.id));
+  const kutu=secim?`<td style="width:34px;text-align:center" onclick="event.stopPropagation()"><input type="checkbox" class="mat-check" ${hepsi?'checked':''} title="Ailenin ${fmtNum(gr.uyeler.length)} ürününü seç" onclick="event.stopPropagation();${secFn}('${g.id}')"></td>`:'';
   return `<tr class="va-aile-row${acik?' acik':''}" onclick="vaAcKapa('${src}','${g.id}')" title="${acik?'Varyantları gizle':'Varyantları göster'} - her varyant ayrı üründür (kendi kodu ve stoğuyla)">
     ${kutu}<td>${thumb}</td>
     <td colspan="${kolon}"><div class="va-aile-bas"><span class="va-ok">${icoChevron()}</span><span class="t-name">${markIsaret(g.ad,SEARCH)}</span>${say}</div><div class="va-ozet">${ozet}</div></td>
@@ -41063,11 +41073,87 @@ function libDetail(id){ const x=DB.gecici.lib.find(i=>i.id===id); if(!x)return;
   </div></div></div>`;
   document.body.insertAdjacentHTML('beforeend',html);
 }
+/* ── MOBILIZASYON TOPLU SILME (kutuphane listesinde kutucukla secilenler) ──
+   Proje listesindeki "Secilenleri Sil" ile ayni desen: KULLANIMDA olan kunye ATLANIR, yalniz
+   serbest olanlar silinir. Kullanimda = bu kunyeyi kayit kimligiyle (libId) gosteren veri var:
+     - stok hareketi (giris/cikis) ya da siparis / irsaliye satiri: silmek stok defterini ve
+       belgeyi sahipsiz birakir, bakiye kaybolur
+     - makine parca listesi (Arac ve Gerec): parca "silinmis" gorunur
+     - Projeye tasinmis kunye: bilerek tutulur (bkz. geciciTasindi)
+   Tek tek silme (delLib) hareketleriyle birlikte silmeye izin verir ve oyle kalir; toplu
+   silmede gorulmeyen yuzlerce kaydin defteri bir tikla gitmesin diye bu koruma var.
+   gecici_lib TUM tasarilarin ortak kutuphanesidir ama hareketler tasariya ozeldir: bu
+   ekran yalniz aktif tasarinin defterini gorur - onay metni bunu soyler. */
+function toggleGeciciSel(id){ if(_geciciSel.has(id)) _geciciSel.delete(id); else _geciciSel.add(id); render(); }
+// "tumunu sec" = EKRANDAKI sayfa (Proje listesiyle ayni kural, bkz. renderMaterialLibVisibleIds)
+function geciciVisibleIds(){ const gr=vaGruplar('gecici',matLibGeciciFiltered());
+  const {start,end}=matLibPageSlice(gr.length);
+  return gr.slice(start,end).flatMap(vaGrupIdleri); }
+function toggleGeciciSelAll(){ const vis=geciciVisibleIds(); const hepsi=vis.length>0&&vis.every(id=>_geciciSel.has(id));
+  vis.forEach(id=>{ if(hepsi) _geciciSel.delete(id); else _geciciSel.add(id); }); render(); }
+// aile satirinin kutucugu: filtreye uyan TUM uyeleri secer / birakir
+function geciciAileSec(aileId){
+  const gr=vaGruplar('gecici',matLibGeciciFiltered()).find(g=>g.tip==='aile'&&g.aile.id===aileId); if(!gr) return;
+  const ids=gr.uyeler.map(x=>x.id), hepsi=ids.every(id=>_geciciSel.has(id));
+  ids.forEach(id=>{ if(hepsi) _geciciSel.delete(id); else _geciciSel.add(id); });
+  render();
+}
+function clearGeciciSel(){ const n=_geciciSel.size; if(!n) return; _geciciSel.clear(); render(); toast(`${n} malzemenin seçimi kaldırıldı`); }
+// id -> kullanim nedeni ('hareket' | 'siparis' | 'makine' | 'tasindi'); serbest kunye haritada yok
+function geciciKullanimHaritasi(){
+  const h=new Map(), koy=(id,n)=>{ if(id&&!h.has(id)) h.set(id,n); };
+  ((DB.gecici&&DB.gecici.moves)||[]).forEach(m=>koy(m.libId,'hareket'));
+  ((DB.gecici&&DB.gecici.orders)||[]).forEach(o=>(o.lines||[]).forEach(l=>koy(l.libId,'siparis')));
+  aletLib().forEach(l=>aletParcalar(l).forEach(p=>koy(p.libId,'makine')));
+  ((DB.gecici&&DB.gecici.lib)||[]).forEach(x=>{ if(geciciTasindi(x)) koy(x.id,'tasindi'); });
+  return h;
+}
+async function delSelectedGecici(){
+  if(!guard('delete',{mod:'gecici'})) return;
+  const lib=(DB.gecici&&DB.gecici.lib)||[], var_=new Set(lib.map(x=>x.id));
+  [..._geciciSel].forEach(id=>{ if(!var_.has(id)) _geciciSel.delete(id); });   // baska yoldan silinmis secim
+  const ids=[..._geciciSel];
+  if(!ids.length){ _geciciSel.clear(); render(); toast('Seçili malzeme kalmadı','err'); return; }
+  const kul=geciciKullanimHaritasi();
+  const serbest=ids.filter(id=>!kul.has(id)), dolu=ids.filter(id=>kul.has(id));
+  const say=n=>dolu.filter(id=>kul.get(id)===n).length;
+  let msg=`${ids.length} malzeme seçildi.`;
+  if(dolu.length){
+    msg+=`\n\n${dolu.length} tanesi kullanımda - bunlar ATLANACAK:`;
+    if(say('hareket')) msg+=`\n  • ${say('hareket')} malzemenin stok hareketi var (bakiye / giriş-çıkış geçmişi)`;
+    if(say('siparis')) msg+=`\n  • ${say('siparis')} malzeme bir sipariş / irsaliye satırında`;
+    if(say('makine'))  msg+=`\n  • ${say('makine')} malzeme bir makinenin parça listesinde`;
+    if(say('tasindi')) msg+=`\n  • ${say('tasindi')} malzeme Projeye taşınmış (künye bilerek tutulur)`;
+    msg+=`\n(Gerekirse künyesinden tek tek silinebilir.)`;
+  }
+  if(!serbest.length){ toast('Seçilenlerin hepsi kullanımda, silinemez','err'); return; }
+  msg+=`\n\n${serbest.length} malzeme kütüphaneden KALICI olarak silinecek. Mobilizasyon kütüphanesi tüm projelerde ortaktır; bu ekran yalnız açık projenin stok hareketlerini görür. Devam edilsin mi?`;
+  if(!confirm(msg)) return;
+  const sil=vaStrict('deleteGeciciLib');
+  wperdeAc('Malzemeler siliniyor',{gecikme:300,belirsiz:true,alt:serbest.length+' malzeme'});
+  let silinen=0, hata='';
+  try{
+    // parca parca: bir parca hata verirse oncekiler bellekten de duser, ekran sunucuyla ayni kalir
+    for(let i=0;i<serbest.length;i+=200){
+      const parca=serbest.slice(i,i+200), ps=new Set(parca);
+      await sil(parca);
+      DB.gecici.lib=DB.gecici.lib.filter(x=>!ps.has(x.id));
+      parca.forEach(id=>_geciciSel.delete(id));
+      silinen+=parca.length;
+    }
+  }catch(err){ console.error('delSelectedGecici',err); hata=(err&&err.message)||String(err); }
+  finally{ wperdeKapat(silinen?silinen+' malzeme silindi':'Silinemedi'); }
+  if(silinen) logAction('delete','Mobilizasyon kütüphanesi toplu silme: '+silinen+' malzeme');
+  vaOnbellekSifirla(); render();
+  if(hata) toast((silinen?silinen+' malzeme silindi, kalanı silinemedi: ':'Silinemedi: ')+hata,'err');
+  else toast(silinen+' malzeme silindi'+(dolu.length?', '+dolu.length+' kullanımda olduğu için atlandı':''));
+}
 async function delLib(id){ if(!guard('delete'))return; const mk=aplKullananMakineler(id).length;
   if(!confirm("Bu malzemeyi ve tüm hareketlerini silmek istiyor musunuz?"+(mk?`\n\nBu parça ${mk} makinenin parça listesinde - silinirse o listelerde "silinmiş parça" olarak görünür.`:'')))return;
   const moveIds=DB.gecici.moves.filter(m=>m.libId===id).map(m=>m.id);
   await Promise.all([sbDeleteGeciciLibItem(id),sbDeleteGeciciMovesByIds(moveIds)]);
   DB.gecici.lib=DB.gecici.lib.filter(i=>i.id!==id); DB.gecici.moves=DB.gecici.moves.filter(m=>m.libId!==id);
+  _geciciSel.delete(id);
   closeModal(); render(); toast("Malzeme silindi"); }
 /* ── MOBILIZASYON -> PROJE TASIMA ───────────────────────────────────────────
    Eskiden yalniz KOPYALIYORDU: urun iki kutuphanede birden kaliyor, Ihtiyac / Tutanak
@@ -41678,7 +41764,7 @@ function aletArananMetin(x){ const k=aletKunye(x);
   return [k.ad,k.kod,k.marka,k.barkod,k.renk,k.olcu,k.madde,k.grup,agaOzMetin(k),x.seri,x.zimkod,x.zimmet,x.konum,x.note].filter(Boolean).join(' '); }
 // Araç ve Gereçler ekranindan kutuphaneye atlama (kutuphane ekraninin Araç ve Gereç kapsami)
 function openAletLib(){ if(!canSee('alet')){toast('Yetkiniz yok','err');return;}
-  MATF={scope:'alet',cat:'',brand:'',unit:'',tag:'',img:'',renk:'',sort:''}; _matUsageFilter='all'; _matSel.clear(); _matPage=0; openMaterialLib(); }
+  MATF={scope:'alet',cat:'',brand:'',unit:'',tag:'',img:'',renk:'',sort:''}; _matUsageFilter='all'; _matSel.clear(); _geciciSel.clear(); _matPage=0; openMaterialLib(); }
 
 /* FILTRE PANELI: bolumun ustundeki dev sayac kartlari kaldirildi - dort kutu ekranin
    yarisini yiyor, hicbir soruyu cevaplamiyordu. Yerine kutuphane/siparis ekranlarindaki
