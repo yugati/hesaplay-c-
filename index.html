@@ -22465,7 +22465,7 @@ function openTopluGeciciPage(){
 function topgExcelIceAktar(){ openTopluGeciciPage(); if(!PTOPG) return; const i=document.getElementById('topgXlsFile'); if(i) i.click(); }
 function closeTopluGeciciPage(force){
   const f=_TOPG;
-  if(!force && f && (f.rows.some(topgSatirDolu)||vaBekleyenVar('gecici',f)) && !confirm('Kaydedilmemiş malzeme kutuları ya da aile değişiklikleri var - sayfadan çıkılsın mi?')) return;
+  if(!force && f && (f.rows.some(topgSatirDolu)||vaBekleyenVar('gecici',f)||(f.resim&&f.resim.rows.length)) && !confirm('Kaydedilmemiş malzeme kutuları, aile ya da fotoğraf değişiklikleri var - sayfadan çıkılsın mi?')) return;
   PTOPG=false; _TOPG=null; render();   // arkadaki ekran (kutuphane ya da ambar) kaldigi yerden gorunur
 }
 function _topgR(i){ return _TOPG&&_TOPG.rows[i]; }
@@ -22478,11 +22478,12 @@ function topgIn(i,k,val){
   topgCount();
 }
 function topgDraw(){ const f=_TOPG,k=document.getElementById('topgCards'); if(!f||!k)return;
-  k.innerHTML=f.rows.map((r,ix)=>topgCardHtml(ix)).join(''); topgAileCiz(); topgCount(); }
+  k.innerHTML=f.rows.map((r,ix)=>topgCardHtml(ix)).join(''); topgAileCiz(); topgResimCiz(); topgCount(); }
 function topgCount(){ const f=_TOPG; if(!f)return; const el=document.getElementById('topgCount'); if(!el)return;
   const n=f.rows.filter(topgSatirDolu).length;
   el.textContent=n+' dolu kutu'+(f.saved.length?' · '+f.saved.length+' eklendi':'');
-  if(f.aile&&f._aileDolu!==!!n){ f._aileDolu=!!n; topgAileCiz(); } }
+  if(f.aile&&f._aileDolu!==!!n){ f._aileDolu=!!n; topgAileCiz(); }
+  if(f.resim&&f._resimDolu!==!!n){ f._resimDolu=!!n; topgResimCiz(); } }
 function topgAddRow(){ const f=_TOPG; if(!f)return; f.rows.push(_topgBosSatir()); topgDraw();
   const el=document.querySelector('#topgc_'+(f.rows.length-1)+' [data-k="ad"]');
   if(el){ el.focus({preventScroll:true}); el.scrollIntoView({block:'center',behavior:'smooth'}); } }
@@ -22942,6 +22943,64 @@ function _topgEkSayfalariUygula(wb,kutular){
   }
   return {oz:ozSayi,stok:stokSayi};
 }
+/* ── MEVCUT KALEMIN FOTOGRAF LINKLERI (Excel'den) ──
+   Bu sayfa yalniz YENI kayit acar; disa aktarilan dosyada ise satirlarin cogu zaten
+   kutuphanededir ve kullanici o dosyada resim linklerini duzeltip geri yukluyor. Bu
+   satirlarin Resim Linki 1-5 hucreleri de alinir: dolu hucre o fotografi degistirir,
+   "-" siler, BOS HUCRE DOKUNMAZ (dosya olarak yuklenmis fotograf Excel'e link olarak
+   cikmaz, bos gelir - geri yuklemede silinmesin). Siemens urun SAYFASI linki resim
+   degildir (tarayici acamaz, listede kirik resim olur): alinmaz, sayilip soylenir.
+   Kayit eslesmesi varyant ailesiyle ayni (vaMevcutBul: kod + ad, gerekirse marka).
+   Once sayfanin ustunde onizlenir; Tumunu Ekle / Fotograflari Guncelle ile yazilir.
+   f.resim = {rows:[{id,ad,yeni:{img..img5},n}], sayfa, belirsiz} */
+const _TOPG_SAYFA_LINKI=/sieportal\.siemens\.com\/[^?#]*\/products-services\/detail\//i;
+function _topgResimPlan(veri,oku,sutunlar){
+  const P={rows:[],sayfa:0,belirsiz:0};
+  if(!sutunlar.some(ix=>ix>=0)) return P;
+  vaOnbellekSifirla();
+  const gorulen=new Set();
+  veri.forEach(row=>{
+    const hucre=sutunlar.map(ix=>ix>=0?_crTemiz(row[ix]):'');
+    if(!hucre.some(Boolean)) return;
+    const o=oku(row), b=o?vaMevcutBul('gecici',o):null;
+    if(!b) return;                                   // yeni kalem: kutusunda gelir
+    if(!b.x){ P.belirsiz++; return; }
+    const x=b.x; if(gorulen.has(x.id)) return;
+    const taslak={}; for(let sl=1;sl<=FOTO_ADET;sl++) taslak[fotoAlan(sl)]=x[fotoAlan(sl)]||null;
+    let dokundu=false;
+    hucre.forEach((t,j)=>{
+      if(!t) return;
+      const alan=fotoAlan(j+1);
+      if(t==='-'||t==='_'||t==='--'){ taslak[alan]=null; dokundu=true; return; }
+      if(!/^https?:\/\//i.test(t)) return;
+      if(_TOPG_SAYFA_LINKI.test(t)){ P.sayfa++; return; }
+      taslak[alan]=t; dokundu=true;
+    });
+    if(!dokundu) return;
+    const yeni=fotoSira(taslak);                     // bosalan kutu kapanir, ilk dolu foto liste resmi olur
+    let n=0; for(let sl=1;sl<=FOTO_ADET;sl++){ const a=fotoAlan(sl); if((yeni[a]||null)!==(x[a]||null)) n++; }
+    if(!n) return;
+    gorulen.add(x.id);
+    P.rows.push({id:x.id,ad:VA_KUT.gecici.ad(x)||x.kod||'',yeni,n});
+  });
+  return P;
+}
+function topgResimPanelHtml(f){
+  const R=f&&f.resim; if(!R) return '';
+  const dolu=f.rows.some(topgSatirDolu), izin=VA_KUT.gecici.yetki(), n=R.rows.length;
+  const kes=R.rows.slice(0,6).map(r=>esc(r.ad)).join(', ')+(n>6?' ... +'+fmtNum(n-6):'');
+  return `<div class="va-topm va-toplu"><div>
+    <b>Kütüphanede zaten olan ${fmtNum(n)} kalemin fotoğrafı değişecek</b> - dosyadaki Resim Linki sütunlarından. Dolu hücre o fotoğrafı değiştirir, "-" siler; <b>boş hücre mevcut fotoğrafa dokunmaz</b>.
+    ${n?`<ul><li>${kes}</li></ul>`:'<p>Fotoğraf linklerinde kütüphaneden farklı bir şey yok.</p>'}
+    ${R.sayfa?`<ul class="hata"><li>${fmtNum(R.sayfa)} hücredeki link resim değil, Siemens ürün sayfası - alınmadı. Resmin kendi adresi yazılmalı (tarayıcıda açınca yalnız resim görünen link).</li></ul>`:''}
+    ${R.belirsiz?`<p>${fmtNum(R.belirsiz)} satır kütüphanede birden çok kayda uyduğu için atlandı.</p>`:''}
+    ${n&&!izin?'<p class="hata">Bu kütüphanede düzenleme yetkiniz yok - fotoğraflar yazılmayacak.</p>':''}
+    ${n&&izin&&dolu?'<p>Fotoğraflar aşağıdaki kutularla birlikte <b>Tümünü Ekle</b> ile yazılır.</p>':''}
+    <div class="va-toplu-dugme">${n&&izin&&!dolu?`<button type="button" class="btn btn-add" onclick="topgSaveAll()">Fotoğrafları Güncelle</button>`:''}
+      <button type="button" class="btn btn-ghost" onclick="topgResimVazgec()">${n?'Vazgeç':'Kapat'}</button></div></div></div>`;
+}
+function topgResimCiz(){ const b=document.getElementById('topgResim'); if(b&&_TOPG) b.innerHTML=topgResimPanelHtml(_TOPG); }
+function topgResimVazgec(){ if(_TOPG){ delete _TOPG.resim; topgResimCiz(); } }
 function topgExcelDosya(e){
   const f=_TOPG, dosya=e.target.files&&e.target.files[0];
   e.target.value='';                       // ayni dosya ust uste secilebilsin
@@ -22981,7 +23040,14 @@ function topgExcelDosya(e){
     if(iAd<0){ toast('Sayfada "Malzeme İsmi" sütunu yok - şablonu indirip kullanın','err'); return; }
     let veri=rows.slice(h+1).filter(r=>r&&r.some(c=>String(c).trim()!==''));
     if(!veri.length){ toast('Dosyada veri satırı yok','err'); return; }
-    const mevcut=vaMevcutAyir('gecici',veri,vaS,row=>({ad:_crTemiz(row[iAd]),kod:_topgYerTutucu(iKod>=0?_crTemiz(row[iKod]):''),marka:_topgYerTutucu(iMrk>=0?_crTemiz(row[iMrk]):'')}));
+    const okuKimlik=row=>({ad:_crTemiz(row[iAd]),kod:_topgYerTutucu(iKod>=0?_crTemiz(row[iKod]):''),marka:_topgYerTutucu(iMrk>=0?_crTemiz(row[iMrk]):'')});
+    // mevcut kalemlerin Resim Linki 1-5 hucreleri (bkz. _topgResimPlan) - aile ayriminden ONCE, tum satirlar
+    const R=_topgResimPlan(veri,okuKimlik,[iImg,iImg2,...iImgEk]);
+    delete f.resim;
+    if(R.rows.length||R.sayfa||R.belirsiz) f.resim=R;
+    const resimNot=R.rows.length?', '+R.rows.length+' kalemin fotoğraf linki değişecek (sayfanın üstünde)'
+      :(R.sayfa?', '+R.sayfa+' hücredeki Siemens sayfa linki resim olmadığı için alınmadı':'');
+    const mevcut=vaMevcutAyir('gecici',veri,vaS,okuKimlik);
     veri=mevcut.kalan;
     /* Her satir tam bir form kutusu acar: cok satirli dosya tarayiciyi zorlar.
        Sinir koymak yerine ne olacagi soylenip karar kullaniciya birakilir. */
@@ -23025,7 +23091,7 @@ function topgExcelDosya(e){
       { const va=vaKutuDeger(al(vaS.ad),al(vaS.deg)); if(va) r.va=va; }   // Urun Ailesi - kayitta uygulanir
       f.rows.push(r); eklenen++;
     });
-    if(!eklenen&&!mevcut.n){ toast('Okunabilir malzeme satırı bulunamadı','err'); return; }
+    if(!eklenen&&!mevcut.n&&!f.resim){ toast('Okunabilir malzeme satırı bulunamadı','err'); return; }
     if(mevcut.n) f.aile={rows:mevcut.rows,n:mevcut.n};
     const ek=_topgEkSayfalariUygula(wb,f.rows);     // Ozellikler + Ambar Stok sekmeleri
     f.rows=f.rows.filter(topgSatirDolu);            // yuklemeden onceki bos kutular gereksiz
@@ -23036,10 +23102,10 @@ function topgExcelDosya(e){
     const ekNot=(atlanan?', '+atlanan+' satır atlandı':'')
       +(ek.oz?', '+ek.oz+' kalemin özellikleri okundu':'')
       +(bakToplam?', '+bakToplam+' kalemdeki BAKİYE alınmadı (stok girişi Sipariş / İrsaliye ile yapılır)':'');
-    if(!eklenen) toast(vaMevcutNot('gecici',f,mevcut));
-    else if(mevcut.n) toast(eklenen+' malzeme kutusu oluşturuldu'+ekNot+', '+mevcut.n+' kalem zaten kütüphanede'+(hata?' - '+hata+' kutuda hata var':''),hata?'err':undefined);
-    else if(hata) toast(eklenen+' malzeme kutusu oluşturuldu'+ekNot+' - '+hata+' kutuda hata var','err');
-    else toast(eklenen+' malzeme kutusu oluşturuldu'+ekNot);
+    if(!eklenen) toast((mevcut.n?vaMevcutNot('gecici',f,mevcut):'Yeni malzeme yok')+resimNot);
+    else if(mevcut.n) toast(eklenen+' malzeme kutusu oluşturuldu'+ekNot+', '+mevcut.n+' kalem zaten kütüphanede'+resimNot+(hata?' - '+hata+' kutuda hata var':''),hata?'err':undefined);
+    else if(hata) toast(eklenen+' malzeme kutusu oluşturuldu'+ekNot+resimNot+' - '+hata+' kutuda hata var','err');
+    else toast(eklenen+' malzeme kutusu oluşturuldu'+ekNot+resimNot);
   }catch(err){ console.error(err); toast('Excel okunamadı: '+((err&&err.message)||err),'err'); } };
   rd.readAsBinaryString(dosya);
 }
@@ -23139,7 +23205,9 @@ async function topgSaveAll(){
   const f=_TOPG; if(!f||f._busy)return;
   if(!guard('define',{mod:'gecici'}))return;
   const bekleyen=f.aile;
-  if(!f.rows.some(topgSatirDolu)&&!vaBekleyenVar('gecici',f)){ toast('Kaydedilecek kutu yok - en az bir kutuya malzeme adı girin','err'); return; }
+  const resimVar=!!(f.resim&&f.resim.rows.length);
+  if(!f.rows.some(topgSatirDolu)&&!vaBekleyenVar('gecici',f)&&!resimVar){ toast('Kaydedilecek kutu yok - en az bir kutuya malzeme adı girin','err'); return; }
+  if(resimVar&&!f.rows.some(topgSatirDolu)&&!vaBekleyenVar('gecici',f)&&!VA_KUT.gecici.yetki()){ toast('Mobilizasyon kütüphanesinde düzenleme yetkiniz yok - fotoğraflar yazılamaz','err'); return; }
   f._busy=true;
   // TEK istekte yazilir: ilerleme olculemez, belirsiz perde (bkz. wperdeAc)
   let _wpBitis='Kaydedilemedi';
@@ -23172,6 +23240,22 @@ async function topgSaveAll(){
         catch(err){ console.error('vaEtiketBirlestir',err); vaHata.push('aile etiketi diğer malzemelere yazılamadı: '+((err&&err.message)||err)); }
       }
     }
+    /* MEVCUT KALEMIN FOTOGRAF LINKLERI (bkz. _topgResimPlan): ayri try - yazilamazsa yeni
+       malzemeler ve aileler yine kayitli kalir, panel durur, tekrar denenebilir */
+    let resimN=0, resimHata='';
+    if(resimVar&&VA_KUT.gecici.yetki()){
+      try{
+        const ix=new Map(((DB.gecici&&DB.gecici.lib)||[]).map(x=>[x.id,x])), simdi=Date.now();
+        const liste=f.resim.rows.map(r=>{ const x=ix.get(r.id); return x?{x,kayit:{...x,...r.yeni,updatedAt:simdi}}:null; }).filter(Boolean);
+        if(liste.length){
+          await vaStrict('upsertGeciciLib')(liste.map(l=>l.kayit));
+          liste.forEach(l=>Object.assign(l.x,l.kayit));
+          resimN=liste.length;
+          logAction('define','Mobilizasyon Excel: '+resimN+' malzemenin fotoğraf linki güncellendi');
+        }
+        delete f.resim;
+      }catch(err){ console.error('topg resim',err); resimHata='fotoğraflar yazılamadı: '+((err&&err.message)||err); }
+    }
     f.rows.forEach(r=>{ if(r._yeni) f.saved.unshift(r._yeni.id); });
     f.rows=f.rows.filter(r=>!r._yeni&&topgSatirDolu(r));
     f.rows.forEach(r=>{ delete r._yeni; });
@@ -23179,7 +23263,9 @@ async function topgSaveAll(){
     if(!hata) f._focusFirst=true;
     render();
     // aile kurulamadiysa malzemeler yine eklenir - nedeni soylenir (bkz. topmSaveAll)
-    const yazilan=[yeni.length?yeni.length+' malzeme eklendi':'',aileOzet].filter(Boolean).join(', ');
+    const yazilan=[yeni.length?yeni.length+' malzeme eklendi':'',aileOzet,resimN?resimN+' malzemenin fotoğrafı güncellendi':''].filter(Boolean).join(', ');
+    if(yazilan) _wpBitis=yazilan;
+    if(resimHata) vaHata.unshift(resimHata);
     if(vaHata.length) toast((yazilan?yazilan+'; ':'')+'varyant ailesi uyarısı: '+vaHata[0]+(vaHata.length>1?' (+'+(vaHata.length-1)+')':''),'err');
     else if(hata) toast((yazilan?yazilan+', '+hata+' kutu hatalı':'Eklenemedi')+' - kutudaki uyarıya bakın','err');
     else toast(yazilan||'Yazılacak değişiklik yok');
@@ -23272,9 +23358,10 @@ function renderTopluGeciciPage(){
       <span class="specfg-cnt" id="topgCount"></span>
     </div>
     <div id="topgAile">${vaTopluPanelHtml('gecici',f,'topg',f.rows.some(topgSatirDolu))}</div>
+    <div id="topgResim">${topgResimPanelHtml(f)}</div>
     <div class="topm-cards topg-cards" id="topgCards">${f.rows.map((r,i)=>topgCardHtml(i)).join('')}</div>
     ${savedHtml}
-    <p class="specf-note">Bu sayfa yalnızca YENİ malzeme ekler: kütüphanede zaten olan bir <b>stok kodu</b> kutuda hata verir, üzerine yazmaz. Tek istisna <b>varyant ailesidir</b>: Excel'den yüklenen dosyada kodu ve adı kütüphanedekiyle aynı satırların Ürün Ailesi / Aile Değerleri sütunları önizlenir ve mevcut kaleme işlenir (aynı ad farklı stok koduyla serbesttir, barkod tekrarı yalnızca uyarır) - mevcut kalemin künyesini değiştirmek için <b>Künye &amp; Hareketler</b> düğmesini kullanın. Yüklenen Excel dosyası da doğrudan kütüphaneye yazılmaz; önce kutulara dönüşür, kayıt yalnızca <b>Tümünü Ekle</b> ile yapılır.<br><b>BAKİYE BURADA GİRİLMEZ:</b> bu sayfa malzemeyi TANIMLAR, miktara dokunmaz. Stok girişi yalnızca <b>Mobilizasyon &gt; Sipariş / İrsaliye</b> ile yapılır; yüklediğin dosyada bakiye sütunu varsa okunur ama alınmaz, kaç kalemde bakiye yazdığı size bildirilir.</p>
+    <p class="specf-note">Bu sayfa yalnızca YENİ malzeme ekler: kütüphanede zaten olan bir <b>stok kodu</b> kutuda hata verir, üzerine yazmaz. İki istisna var: Excel'den yüklenen dosyada kodu ve adı kütüphanedekiyle aynı satırların <b>Ürün Ailesi / Aile Değerleri</b> ve <b>Resim Linki</b> sütunları önizlenir ve mevcut kaleme işlenir (boş resim hücresi mevcut fotoğrafa dokunmaz) (aynı ad farklı stok koduyla serbesttir, barkod tekrarı yalnızca uyarır) - mevcut kalemin künyesini değiştirmek için <b>Künye &amp; Hareketler</b> düğmesini kullanın. Yüklenen Excel dosyası da doğrudan kütüphaneye yazılmaz; önce kutulara dönüşür, kayıt yalnızca <b>Tümünü Ekle</b> ile yapılır.<br><b>BAKİYE BURADA GİRİLMEZ:</b> bu sayfa malzemeyi TANIMLAR, miktara dokunmaz. Stok girişi yalnızca <b>Mobilizasyon &gt; Sipariş / İrsaliye</b> ile yapılır; yüklediğin dosyada bakiye sütunu varsa okunur ama alınmaz, kaç kalemde bakiye yazdığı size bildirilir.</p>
     <div class="kata-page-foot">
       <button class="btn btn-ghost" style="margin-right:auto" onclick="closeTopluGeciciPage()">${icoArr('left')} Geri Dön</button>
       <button class="btn btn-ghost" onclick="topgAddRow()">${icoPlus()} Kutu Ekle</button>
@@ -35707,7 +35794,7 @@ function vaTopluPanelHtml(src,f,on,dolu){
   if(P.cikan.length) li.push(`<li><b>Aileden çıkan ${fmtNum(P.cikan.length)} ürün</b> - ${kes(P.cikan.map(c=>c.ad+' ('+c.aile+')'),6)}</li>`);
   P.dagilan.forEach(d=>li.push(`<li><b>${esc(d.aile)}</b> - dağılıyor (geride 2 üründen az kaldı); ürünler kütüphanede durur</li>`));
   return `<div class="va-topm va-toplu"><div>
-    <b>Kütüphanede zaten olan ${fmtNum(f.aile.n)} kalem</b> için kutu açılmadı - bu satırların yalnız <b>Ürün Ailesi</b> ve <b>Aile Değerleri</b> sütunları işlenir; ad, not, etiket gibi diğer hücrelerdeki değişiklik alınmaz.
+    <b>Kütüphanede zaten olan ${fmtNum(f.aile.n)} kalem</b> için kutu açılmadı - bu satırların yalnız <b>Ürün Ailesi</b> ve <b>Aile Değerleri</b> sütunları işlenir${src==='gecici'?' (Resim Linki sütunları da - aşağıda ayrıca listelenir)':''}; ad, not, etiket gibi diğer hücrelerdeki değişiklik alınmaz.
     ${li.length?`<ul>${li.join('')}</ul>`:'<p>Varyant ailelerinde kütüphaneden farklı bir şey yok.</p>'}
     ${P.hatalar.length?`<ul class="hata">${P.hatalar.slice(0,20).map(h=>`<li>${esc(h)}</li>`).join('')}${P.hatalar.length>20?`<li>... +${P.hatalar.length-20}</li>`:''}</ul>`:''}
     ${!bos&&!izin?'<p class="hata">Bu kütüphanede düzenleme yetkiniz yok - aile değişiklikleri yazılmayacak.</p>':''}

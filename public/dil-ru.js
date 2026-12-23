@@ -8349,5 +8349,25 @@ window.DIL_RU={
   "resim linki: https":"ссылка на изображение: https",
   "Malzeme Adı · Ürün Kodu · Barkod · Marka · Standart No · Ağırlık · Birim · Kategori · Etiket · Eş Kodlar · Proje · Not · Diğer Not · Resim Linki · Resim Linki # · Resim Linki # · Resim Linki # · Resim Linki #":"Название материала · Код товара · Штрихкод · Марка · № стандарта · Вес · Ед. изм. · Категория · Метка · Экв. коды · Проект · Примечание · Другое примечание · Ссылка на изображение · Ссылка на изображение # · Ссылка на изображение # · Ссылка на изображение # · Ссылка на изображение #",
   "Malzeme İsmi · Standart Numarası · Ürün Kodu · Barkod · Marka · Ağırlık (kg) · Not · Diğer Not · Etiket · Resim Linki · Resim Linki # · Birim · Kategori · Eş Kodlar · Resim Linki # · Resim Linki # · Resim Linki #":"Название материала · № стандарта · Код товара · Штрихкод · Марка · Вес (кг) · Примечание · Другое примечание · Метка · Ссылка на изображение · Ссылка на изображение # · Ед. изм. · Категория · Экв. коды · Ссылка на изображение # · Ссылка на изображение # · Ссылка на изображение #",
-  "Ürün Kodu · Malzeme Adı ve Özelliği · Grup · Marka/Model · Birim · Barkod · Renk · Ölçü ve Boyut · Ağırlık · Madde · Not · Resim Linki · Resim Linki # · Resim Linki # · Resim Linki # · Resim Linki #":"Код товара · Название и характеристики материала · Группа · Марка/модель · Ед. изм. · Штрихкод · Цвет · Размеры · Вес · Материал · Примечание · Ссылка на изображение · Ссылка на изображение # · Ссылка на изображение # · Ссылка на изображение # · Ссылка на изображение #"
+  "Ürün Kodu · Malzeme Adı ve Özelliği · Grup · Marka/Model · Birim · Barkod · Renk · Ölçü ve Boyut · Ağırlık · Madde · Not · Resim Linki · Resim Linki # · Resim Linki # · Resim Linki # · Resim Linki #":"Код товара · Название и характеристики материала · Группа · Марка/модель · Ед. изм. · Штрихкод · Цвет · Размеры · Вес · Материал · Примечание · Ссылка на изображение · Ссылка на изображение # · Ссылка на изображение # · Ссылка на изображение # · Ссылка на изображение #",
+  /* Mobilizasyon Excel: mevcut kalemin fotograf linkleri */
+  "Kaydedilmemiş malzeme kutuları, aile ya da fotoğraf değişiklikleri var - sayfadan çıkılsın mi":"Есть несохранённые карточки материалов, изменения семейств или фотографий - покинуть страницу?",
+  "Kütüphanede zaten olan # kalemin fotoğrafı değişecek":"У # позиций, уже имеющихся в библиотеке, изменится фото",
+  "dosyadaki Resim Linki sütunlarından. Dolu hücre o fotoğrafı değiştirir, \"-\" siler":"из столбцов «Ссылка на изображение» файла. Заполненная ячейка заменяет фото, «-» удаляет его",
+  "boş hücre mevcut fotoğrafa dokunmaz":"пустая ячейка не меняет текущее фото",
+  "Fotoğraf linklerinde kütüphaneden farklı bir şey yok":"Ссылки на фото не отличаются от библиотеки",
+  "# hücredeki link resim değil, Siemens ürün sayfası - alınmadı. Resmin kendi adresi yazılmalı (tarayıcıda açınca yalnız resim görünen link":"В # ячейках ссылка ведёт не на изображение, а на страницу товара Siemens - не принято. Укажите адрес самого изображения (ссылку, по которой в браузере открывается только картинка)",
+  "Bu kütüphanede düzenleme yetkiniz yok - fotoğraflar yazılmayacak":"У вас нет прав на редактирование этой библиотеки - фото не будут записаны",
+  "Fotoğraflar aşağıdaki kutularla birlikte":"Фото записываются вместе с карточками ниже кнопкой",
+  "Fotoğrafları Güncelle":"Обновить фото",
+  "kalemin fotoğraf linki değişecek (sayfanın üstünde":"поз. - изменится ссылка на фото (вверху страницы)",
+  "hücredeki Siemens sayfa linki resim olmadığı için alınmadı":"ячеек со ссылкой на страницу Siemens не принято - это не изображение",
+  "Yeni malzeme yok":"Новых материалов нет",
+  "Mobilizasyon kütüphanesinde düzenleme yetkiniz yok - fotoğraflar yazılamaz":"У вас нет прав на редактирование библиотеки Мобилизации - фото не могут быть записаны",
+  "malzemenin fotoğraf linki güncellendi":"материалов - ссылка на фото обновлена",
+  "fotoğraflar yazılamadı":"не удалось записать фото",
+  "malzemenin fotoğrafı güncellendi":"материалов - фото обновлено",
+  "Resim Linki sütunları da - aşağıda ayrıca listelenir":"а также столбцы «Ссылка на изображение» - они перечислены ниже отдельно",
+  "kutuda hata verir, üzerine yazmaz. İki istisna var: Excel'den yüklenen dosyada kodu ve adı kütüphanedekiyle aynı satırların":"выдаёт ошибку в карточке и не перезаписывается. Есть два исключения: в загруженном из Excel файле у строк, код и наименование которых совпадают с библиотекой, столбцы",
+  "sütunları önizlenir ve mevcut kaleme işlenir (boş resim hücresi mevcut fotoğrafa dokunmaz) (aynı ad farklı stok koduyla serbesttir, barkod tekrarı yalnızca uyarır) - mevcut kalemin künyesini değiştirmek için":"показываются для предпросмотра и вносятся в существующую позицию (пустая ячейка фото не меняет текущее фото) (одинаковое наименование с другим кодом допускается, повтор штрихкода только предупреждает) - чтобы изменить карточку существующей позиции, используйте"
 };
