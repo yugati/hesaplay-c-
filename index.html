@@ -22958,6 +22958,24 @@ function _topgEkSayfalariUygula(wb,kutular){
    Once sayfanin ustunde onizlenir; Tumunu Ekle / Fotograflari Guncelle ile yazilir.
    f.resim = {rows:[{id,ad,yeni:{img..img5},n}], sayfa, belirsiz} */
 const _TOPG_SAYFA_LINKI=/sieportal\.siemens\.com\/[^?#]*\/products-services\/detail\//i;
+/* EXCEL RESIM HUCRELERI -> FOTOGRAF ALANLARI (Proje ve Mobilizasyon ice aktarmasi ORTAK).
+   hucreler: Resim Linki 1..5 sirasiyla. x: mevcut kayit (yeni kayitta null).
+   dolu http hucre o fotografi degistirir; "-" siler (yalniz mevcut kayitta); BOS HUCRE
+   DOKUNMAZ; http olmayan metin ve urun SAYFASI linki alinmaz, say'a sayilir.
+   Doner: bosluklari kapatilmis {img..img5} ya da hicbir hucre islenmediyse null. */
+function resimHucreleriCoz(x,hucreler,say){
+  const taslak={}; for(let sl=1;sl<=FOTO_ADET;sl++) taslak[fotoAlan(sl)]=(x&&x[fotoAlan(sl)])||null;
+  let dokundu=false;
+  hucreler.forEach((h,j)=>{
+    const t=String(h==null?'':h).trim(); if(!t||j>=FOTO_ADET) return;
+    const alan=fotoAlan(j+1);
+    if(t==='-'||t==='_'||t==='--'){ if(x){ taslak[alan]=null; dokundu=true; } return; }
+    if(!/^https?:\/\//i.test(t)){ if(say) say.gecersiz=(say.gecersiz||0)+1; return; }
+    if(_TOPG_SAYFA_LINKI.test(t)){ if(say) say.sayfa=(say.sayfa||0)+1; return; }
+    taslak[alan]=t; dokundu=true;
+  });
+  return dokundu?fotoSira(taslak):null;           // bosalan kutu kapanir, ilk dolu foto liste resmi olur
+}
 function _topgResimPlan(veri,oku,sutunlar){
   const P={rows:[],sayfa:0,belirsiz:0};
   if(!sutunlar.some(ix=>ix>=0)) return P;
@@ -22970,18 +22988,8 @@ function _topgResimPlan(veri,oku,sutunlar){
     if(!b) return;                                   // yeni kalem: kutusunda gelir
     if(!b.x){ P.belirsiz++; return; }
     const x=b.x; if(gorulen.has(x.id)) return;
-    const taslak={}; for(let sl=1;sl<=FOTO_ADET;sl++) taslak[fotoAlan(sl)]=x[fotoAlan(sl)]||null;
-    let dokundu=false;
-    hucre.forEach((t,j)=>{
-      if(!t) return;
-      const alan=fotoAlan(j+1);
-      if(t==='-'||t==='_'||t==='--'){ taslak[alan]=null; dokundu=true; return; }
-      if(!/^https?:\/\//i.test(t)) return;
-      if(_TOPG_SAYFA_LINKI.test(t)){ P.sayfa++; return; }
-      taslak[alan]=t; dokundu=true;
-    });
-    if(!dokundu) return;
-    const yeni=fotoSira(taslak);                     // bosalan kutu kapanir, ilk dolu foto liste resmi olur
+    const yeni=resimHucreleriCoz(x,hucre,P);         // P.sayfa sayilir (bkz. resimHucreleriCoz)
+    if(!yeni) return;
     let n=0; for(let sl=1;sl<=FOTO_ADET;sl++){ const a=fotoAlan(sl); if((yeni[a]||null)!==(x[a]||null)) n++; }
     if(!n) return;
     gorulen.add(x.id);
@@ -23466,8 +23474,17 @@ function exportMaterialLib(){
     '   kütüphane ekranından yapılır. Kodsuz kalemde kimlik Malzeme İsmi\'dir.',
     '',
     '5) FOTOĞRAF: Resim Linki sütunlarında yalnız http(s) adresleri çıkar. Bilgisayardan',
-    '   yüklenmiş fotoğraflar hücreye sığmadığı için ÇIKMAZ; geri yüklemede boş link hücresi',
-    '   kayıttaki fotoğrafı silmez.',
+    '   yüklenmiş fotoğraflar hücreye sığmadığı için ÇIKMAZ (hücre boş gelir). Geri yüklemede',
+    '   Resim Linki 1-5 hücreleri şöyle işlenir (Mobilizasyon dosyasıyla aynı kural):',
+    '     dolu hücre  -> o fotoğraf bu linkle DEĞİŞİR',
+    '     "-"         -> o fotoğraf SİLİNİR',
+    '     BOŞ hücre   -> mevcut fotoğrafa DOKUNULMAZ (bilgisayardan yüklenmiş fotoğraf korunur)',
+    '   Boşalan yer kapanır: kalan fotoğraflar sırasıyla öne kayar, ilki listedeki resim olur.',
+    '   Link RESMİN KENDİSİ olmalıdır (tarayıcıda açınca yalnız resim görünmeli). Ürün SAYFASI',
+    '   linki listede kırık resim olur: Siemens ürün sayfası linkleri (sieportal.siemens.com/',
+    '   .../products-services/detail/...) ve http(s) ile başlamayan metin ALINMAZ, sayısı',
+    '   raporda söylenir. Bu dosya ÖNİZLEMESİZ yazılır: toplu yüklemeden önce bir linki tek',
+    '   üründe deneyin.',
     '',
     '6) HÜCRE BİÇİMLERİ: Etiket ve Eş Kodlar virgülle ayrılır ("Yangın, İç Mekân"). Piyasa',
     '   Adları ve Resmi Adlar "DİL: ad | DİL: ad" biçimindedir (diller için 6a). Ağırlık birim',
@@ -36266,6 +36283,7 @@ function _degisenKayitlar(list,imza){
    Birikmis CR dizileri tek LF'e indirilir; LF yapisi (kasitli bos satirlar) korunur. */
 function _crTemiz(v){ return String(v==null?'':v).replace(/\r+\n?/g,'\n').trim(); }
 function upsertMaterialsFromRows(rows, report){
+  const resimSay={sayfa:0,gecersiz:0};   // alinmayan Resim Linki hucreleri - sonda rapora (bkz. resimHucreleriCoz)
   if(!rows||rows.length<2) return;
   const h=_firstDataRow(rows); const pick=_hdrMap(rows[h]);
   const iCode=pick('material_code','materialcode','urun kodu','kod','kodu','code');
@@ -36334,9 +36352,10 @@ function upsertMaterialsFromRows(rows, report){
     const altCodes=iAltCodes>=0?parseTagsCell(row[iAltCodes]).filter(c=>c.toLowerCase()!==code.toLowerCase()):[];
     const proje=iProje>=0?_crTemiz(row[iProje]).trim():'';
     const piyasa=iPiyasa>=0?parsePiyasaCell(_crTemiz(row[iPiyasa])):[];
-    const img=iImg>=0?_crTemiz(row[iImg]).trim():'';
-    const img2=iImg2>=0?_crTemiz(row[iImg2]).trim():'';
-    const imgEk={}; iImgEk.forEach((ix,j)=>{ const u=ix>=0?_crTemiz(row[ix]).trim():''; if(u) imgEk['img'+(j+3)]=u; });
+    /* RESIM LINKI 1-5: Mobilizasyon ile ayni kural (bkz. resimHucreleriCoz) - dolu hucre
+       degistirir, "-" siler, bos hucre dokunmaz. Eskiden hucre neyse yaziliyordu: "-" ya da
+       urun SAYFASI linki fotograf diye kayda girip listede kirik resim oluyordu. */
+    const resimH=[iImg,iImg2,...iImgEk].map(ix=>ix>=0?_crTemiz(row[ix]):'');
     if(existing){ // UPDATE
       /* DEGISMEDIYSE DOKUNMA: updatedAt her eslesen satirda tazelenirse, hicbir seyi
          degistirmeden ayni Excel'i yuklemek butun kutuphaneyi "degismis" gosterir -
@@ -36347,7 +36366,7 @@ function upsertMaterialsFromRows(rows, report){
          Marka sutunu silinmis bir Excel, dosyada gecen HER malzemenin markasini - ve bagli
          sartname satirlarinin markasini - sessizce siliyordu. Sutun VARSA bos hucre hala
          "temizle" emridir: oteki alanlarin aksine marka bilerek bosaltilabilmeli. */
-      existing.name=name||existing.name; if(iBrand>=0)existing.brand=brand; if(cat)existing.cat=cat; if(unit)existing.unit=unit; if(note!=='')existing.note=note; if(note2!=='')existing.note2=note2; if(img)existing.img=img; if(img2)existing.img2=img2; Object.assign(existing,imgEk);
+      existing.name=name||existing.name; if(iBrand>=0)existing.brand=brand; if(cat)existing.cat=cat; if(unit)existing.unit=unit; if(note!=='')existing.note=note; if(note2!=='')existing.note2=note2; { const fy=resimHucreleriCoz(existing,resimH,resimSay); if(fy) Object.assign(existing,fy); }
       if(standart!=='')existing.standart=standart; if(weight!=null)existing.weight=weight; if(tags.length)existing.tags=tags; if(altCodes.length){ existing.altCodes=altCodes; esKodTabloEsitle(existing); } if(proje!=='')existing.proje=proje; if(piyasa.length)existing.piyasa=piyasa;
       if(barkod!=='')existing.barkod=barkod;
       /* Resmi ad: disa aktarma kayitsiz urunde addan TURETILMIS parcalari yazar (matResmi).
@@ -36365,12 +36384,14 @@ function upsertMaterialsFromRows(rows, report){
       dosyaIds.add(existing.id);
     } else { // INSERT
       const now=Date.now();
-      const yeniM={id:uid(),code,name:name||code,resmi,piyasa,barkod,brand,unit,cat,note,note2,img:img||null,img2:img2||null,...imgEk,standart,weight,tags,altCodes,proje,createdAt:now,updatedAt:now};
+      const yeniM={id:uid(),code,name:name||code,resmi,piyasa,barkod,brand,unit,cat,note,note2,...(resimHucreleriCoz(null,resimH,resimSay)||{img:null,img2:null}),standart,weight,tags,altCodes,proje,createdAt:now,updatedAt:now};
       DB.proje.materials.push(yeniM); report.matCreated++;
       if(vaS.ad>=0) vaSat.push({x:yeniM,ad:_crTemiz(row[vaS.ad]),deg:vaS.deg>=0?_crTemiz(row[vaS.deg]):'',etiket:'Malzeme satır '+(r+1)});
       dosyaIds.add(yeniM.id);
     }
   }
+  if(resimSay.sayfa) report.errors.push(resimSay.sayfa+' hücredeki Resim Linki ürün SAYFASI linki (Siemens sieportal) - resim olmadığı için alınmadı, mevcut fotoğraf korundu. Resmin kendi adresini yazın (tarayıcıda açınca yalnız resim görünen link).');
+  if(resimSay.gecersiz) report.errors.push(resimSay.gecersiz+' hücredeki Resim Linki http(s) ile başlamıyor - alınmadı.');
   // aileler: kayitlar YERINDE atanir - cagiranin fark suzgeci (_degisenKayitlar) degisenleri yazar
   if(vaSat.some(s=>String(s.ad||'').trim())){
     vaOnbellekSifirla();   // yeni acilan kayitlar dizinde gorunsun
