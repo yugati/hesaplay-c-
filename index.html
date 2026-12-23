@@ -6141,6 +6141,7 @@ body.iht-surukluyor,body.iht-surukluyor *{cursor:grabbing!important;user-select:
 .iht-seg button:last-child{border-right:none}
 .iht-seg button:hover{color:var(--ink);background:var(--hover)}
 .iht-seg button.on{background:var(--accent);color:#fff}
+.iht-seg.bos{border-color:var(--amber);box-shadow:0 0 0 2px color-mix(in srgb,var(--amber) 22%,transparent)}
 .iht-seg button i{font-style:normal;font-family:var(--mono);font-size:11px;font-weight:700;
   padding:1px 6px;border-radius:20px;background:color-mix(in srgb,var(--dim) 22%,transparent)}
 .iht-seg button.on i{background:rgba(255,255,255,.22);color:#fff}
@@ -53943,7 +53944,13 @@ function ihtHedefTam(l){ return !!(String(l.bina||'').trim() && String(l.kat||''
 const IHT_AKTIVITELER=['GENEL SAHA GIDERLERI','OFIS GIDERLERI','MOBILIZASYON GIDERLERI'];
 function ihtImalat(x){ return !!(x&&x.tur==='imalat'); }
 function ihtAktivite(x){ return (x&&IHT_AKTIVITELER.includes(x.aktivite))?x.aktivite:IHT_AKTIVITELER[0]; }
+/* YENI LISTEDE TUR SECILI GELMEZ: newIhtiyac _turYok:true koyar, iki dugme de bos durur ve
+   kullanici birini secmeden liste kaydedilmez (yanlislikla Proje Malzemesi kalan imalat
+   listeleri ERP'ye Proje Kodu'suz gidiyordu). _turYok yalniz taslakta yasar, kayda yazilmaz;
+   eski kayitlarda ve kopyada tur zaten bellidir. */
+function ihtTurYok(x){ return !!(x&&x._turYok); }
 function ihtSetTur(v){ if(!_IHT)return;
+  delete _IHT._turYok;
   _IHT.tur=(v==='imalat')?'imalat':'';
   if(_IHT.tur) _IHT.aktivite=ihtAktivite(_IHT);
   render(); }
@@ -54706,11 +54713,11 @@ function renderIhtiyacForm(){
       </div>
       <div class="iht-tur-sira">
         <span class="iht-tur-et">Liste Türü</span>
-        <div class="iht-seg">
-          <button type="button" class="${ihtImalat(x)?'':'on'}" onclick="ihtSetTur('')" title="Şartnameye bağlı proje malzemesi - her satır bir binanın bir katına gider">Proje Malzemesi</button>
+        <div class="iht-seg${ihtTurYok(x)?' bos':''}">
+          <button type="button" class="${(ihtImalat(x)||ihtTurYok(x))?'':'on'}" onclick="ihtSetTur('')" title="Şartnameye bağlı proje malzemesi - her satır bir binanın bir katına gider">Proje Malzemesi</button>
           <button type="button" class="${ihtImalat(x)?'on':''}" onclick="ihtSetTur('imalat')" title="İmalat için gereken sarf ve el aletleri - şartnameye bağlanmaz, bina/kat zorunlu değildir">İmalat İhtiyacı</button>
         </div>
-        <span class="t-meta">${ihtImalat(x)?'Şartnameye bağlanmaz; bina isteğe bağlı seçilir, kat zorunlu değildir.':'Şartnameye bağlanabilir; her satır için bina ve kat beklenir.'}</span>
+        <span class="t-meta">${ihtTurYok(x)?'<b style="color:var(--amber)">Seçim zorunlu: listenin türünü seçin.</b>':ihtImalat(x)?'Şartnameye bağlanmaz; bina isteğe bağlı seçilir, kat zorunlu değildir.':'Şartnameye bağlanabilir; her satır için bina ve kat beklenir.'}</span>
       </div>
       <div class="tut-grid hizali dort" style="margin-top:12px">
         <div class="frow"><label>Firma<span class="bbal" tabindex="0">B<span>Listeyi açan firma. ${ihtFirmaIpucu(x)}</span></span></label>
@@ -55960,6 +55967,7 @@ function ihtKalanSartnamedenAc(bina,g){
   newIhtiyac();
   if(!_IHT||IHTV.mode!=='form') return;
   _IHT.bina=bina; _IHT.sartlar=[g]; _IHT.sartCoklu=false;
+  delete _IHT._turYok; delete _IHT.tur;   // sartnameden acilan liste her zaman Proje Malzemesi
   _IHT.lines=[ihtBlankLine(bina)];
   render();
   openIhtKalan(true);
@@ -56806,7 +56814,7 @@ function newIhtiyac(){
   _IHT={ id:uid(), ad:'', tarih:Date.now(),
     bina, sartlar:[], sartCoklu:false, firmaId:ihtVarsayilanFirma(), istenenFirmaId:'', istenenFirmaAd:'', durum:'acik', siparisGonderildi:false, aciklama:'', lines:[ihtBlankLine(bina)],
     olusturan:(CURRENT_USER&&CURRENT_USER.username)||'', olusturmaTs:Date.now(),
-    guncelleyen:'', guncellemeTs:Date.now(), _yeni:true };
+    guncelleyen:'', guncellemeTs:Date.now(), _yeni:true, _turYok:true };
   IHTV.mode='form'; render(); try{ window.scrollTo(0,0); }catch(e){}
 }
 function editIhtiyac(id){
@@ -56883,6 +56891,9 @@ let _ihtKaydediyor=false;
 async function saveIhtiyac(){ if(_ihtKaydediyor) return;   // cift tik: ikinci kayit olmasin
   if(!ihtCanEdit()){ toast('Bu işlem için yetkiniz yok','err'); return; }
   if(!_IHT)return;
+  if(ihtTurYok(_IHT)){ toast('Liste türünü seçin: Proje Malzemesi ya da İmalat İhtiyacı','err');
+    const sg=document.querySelector('.iht-seg.bos'); if(sg) try{ sg.scrollIntoView({block:'center',behavior:'smooth'}); }catch(e){}
+    return; }
   const ad=String(_IHT.ad||'').trim();
   // ad istege bagli; ama ne ad ne kod varsa liste tanimsiz kalir (kod firmasiz uretilemez)
   if(!ad&&!ihtKodGoster(_IHT)){ toast('Kod üretilemiyor: firma seçin ya da liste adı yazın','err'); return; }
@@ -56906,7 +56917,7 @@ async function saveIhtiyac(){ if(_ihtKaydediyor) return;   // cift tik: ikinci k
      kaydedilmez ama yazma basarisiz olursa formdaki bos satirlar yerinde kalir
      (aksi halde hatadan sonra "Bos Satir"a yeniden basmak gerekirdi). */
   const kayit=JSON.parse(JSON.stringify(_IHT));
-  delete kayit._yeni;
+  delete kayit._yeni; delete kayit._turYok;
   kayit.lines=(kayit.lines||[]).filter(ihtDolu);
   /* KOD BIR KEZ verilir, bir daha DEGISMEZ: belge numarasi kimliktir - sonradan
      tarih/firma degisince kaysaydi elde basili duran cikti ile kayit ayrisirdi.

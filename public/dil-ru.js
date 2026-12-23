@@ -4937,6 +4937,8 @@ window.DIL_RU={
   "İMALAT":"ПРОИЗВОДСТВО",
   "Şartnameye bağlanmaz; bina isteğe bağlı seçilir, kat zorunlu değildir.":"Не привязывается к спецификации; здание выбирается по желанию, этаж не обязателен.",
   "Şartnameye bağlanabilir; her satır için bina ve kat beklenir.":"Может быть привязан к спецификации; для каждой строки ожидаются здание и этаж.",
+  "Seçim zorunlu: listenin türünü seçin.":"Выбор обязателен: укажите тип списка.",
+  "Liste türünü seçin: Proje Malzemesi ya da İmalat İhtiyacı":"Выберите тип списка: Материал проекта или Производственная потребность",
   "Künye güncelleniyor":"Карточка обновляется",
   "Künye silindi":"Карточка удалена",
   "künye yok":"нет карточки",
