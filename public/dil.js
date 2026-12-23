@@ -200,9 +200,32 @@
       s.classList.toggle('on',on); s.setAttribute('aria-pressed',on?'true':'false');
     }
   }
+  /* SOZLUK YALNIZ RUSCA SECENE INER: index.html dil-ru.js'i (~0,9 MB) yalniz tercih Rusca ise
+     sayfayla birlikte yukler, Turkce kullanan onu hic indirmez. Turkceden Rusca'ya gecilince
+     sozluk burada o an indirilir; inmeden dil degistirilmez (yoksa ekran yarim cevrilirdi). */
+  var sozlukBekleyen=null;
+  function sozlukYukle(bitti){
+    if(window.DIL_RU){ bitti(true); return; }
+    if(sozlukBekleyen){ sozlukBekleyen.push(bitti); return; }
+    sozlukBekleyen=[bitti];
+    var s=document.createElement('script');
+    s.src='/dil-ru.js';
+    function son(){ var b=sozlukBekleyen||[], ok=!!window.DIL_RU; sozlukBekleyen=null; SOZ_DUZ=null;
+      if(!ok&&s.parentNode) s.parentNode.removeChild(s);
+      for(var i=0;i<b.length;i++) b[i](ok); }
+    s.onload=son; s.onerror=son;
+    document.head.appendChild(s);
+  }
   window.dilDegistir=function(yeni){
     yeni=yeni||(DIL==='ru'?'tr':'ru');
     if(yeni===DIL) return;
+    if(yeni==='ru'&&!window.DIL_RU){
+      sozlukYukle(function(ok){
+        if(ok) window.dilDegistir('ru');
+        else alert('Rusça sözlük yüklenemedi - internet bağlantısını kontrol edip yeniden deneyin.');
+      });
+      return;
+    }
     try{ localStorage.setItem(ANAHTAR,yeni); }catch(_){}
     if(yeni==='tr'){ DIL='tr'; window.ARAYUZ_DILI='tr'; geriAl(); }
     else { DIL='ru'; window.ARAYUZ_DILI='ru'; baslat(); }

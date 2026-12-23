@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, transformWithEsbuild } from 'vite'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -201,6 +201,106 @@ function localApiPlugin() {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// YAYINDA SATIR ICI KODU KUCULTME (yalniz `vite build`; `npm run dev` etkilenmez)
+//
+// Programin neredeyse tamami index.html'in icindeki <script> / <style> bloklaridir ve
+// Vite bunlari kucultmez: yorumlar ve girintilerle ~5 MB, sikistirilmis ~1,1 MB iner.
+// Burada yayina giden kopyada YALNIZ bosluk ve yorumlar atilir (esbuild minifyWhitespace):
+// degisken / fonksiyon adlari ve kodun anlami degismez, kaynak index.html oldugu gibi kalir.
+// Olculdu (Aralik 2026): JS 4,4 MB -> 3,3 MB, sikistirilmis sayfa 1.127 KB -> 768 KB.
+//
+// GUVENLIK: tarayici bir <script> blogunun nerede bittigine icindeki '<!--', '<script' ve
+// '</script' metinlerine bakarak karar verir (HTML "script data" durumlari). Yorum silmek bu
+// dengeyi degistirebilir; bu yuzden her kucultulmus blok ayni kurallarla yeniden taranir ve
+// tam kendi sonunda bitmiyorsa ya da esbuild hata verirse O BLOK ASLINDAN birakilir (yayin
+// bozulmaz, yalniz o blok buyuk kalir). Uyari build gunlugune yazilir.
+// Not: kucultulmus kodda tarayici hata satiri hep 1 gorunur; yeri sutun numarasindan bulunur.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// '<script>' acilisindan sonra blogun tarayicida GERCEKTE bittigi '</script' konumu (-1: bitmiyor)
+function scriptSonu(h, bas) {
+  const SON = /^<\/script[\s/>]/i, AC = /^<script[\s/>]/i
+  let durum = 'veri', i = bas
+  while (i < h.length) {
+    const c = h.charCodeAt(i)
+    // '<' ya da '-' degilse durum degismez: hizli gec
+    if (c !== 60 && c !== 45) { i++; continue }
+    const s = h.slice(i, i + 10)
+    if (durum === 'veri') {
+      if (s.startsWith('<!--')) { durum = 'kacis'; i += 4; continue }
+      if (SON.test(s)) return i
+    } else if (durum === 'kacis') {
+      if (s.startsWith('-->')) { durum = 'veri'; i += 3; continue }
+      if (SON.test(s)) return i
+      if (AC.test(s)) { durum = 'cift'; i += 7; continue }
+    } else {
+      if (s.startsWith('-->')) { durum = 'veri'; i += 3; continue }
+      if (SON.test(s)) { durum = 'kacis'; i += 8; continue }
+    }
+    i++
+  }
+  return -1
+}
+
+function satirIciKucult() {
+  return {
+    name: 'satir-ici-kucult',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      async handler(html) {
+        const kb = n => Math.round(n / 1024) + ' KB'
+        const say = { js0: 0, js1: 0, css0: 0, css1: 0, blok: 0, atlanan: 0 }
+        let cikti = '', i = 0
+        const re = /<!--|<script\b([^>]*)>|<style\b([^>]*)>/gi
+        let m
+        while ((m = re.exec(html))) {
+          const bas = m.index + m[0].length
+          if (m[0] === '<!--') {
+            const son = html.indexOf('-->', bas)
+            re.lastIndex = son < 0 ? html.length : son + 3
+            continue
+          }
+          const script = m[1] !== undefined
+          const son = script ? scriptSonu(html, bas) : html.indexOf('</style', bas)
+          if (son < 0) break
+          re.lastIndex = son
+          const govde = html.slice(bas, son), at = m[1] || m[2] || ''
+          // src'li script, modul / JSON / sablon gibi JS olmayan tipler ve kisa bloklar oldugu gibi kalir
+          if (govde.trim().length < 200 || (script && /\bsrc\s*=/i.test(at)) ||
+              (/\btype\s*=/i.test(at) && !/\btype\s*=\s*["']?(text\/(javascript|css))/i.test(at))) continue
+          let yeni = null
+          try {
+            const r = await transformWithEsbuild(govde, script ? 'satir-ici.js' : 'satir-ici.css', {
+              loader: script ? 'js' : 'css', minifyWhitespace: true, legalComments: 'none',
+              charset: 'utf8', sourcemap: false,
+            })
+            yeni = r.code
+            if (script) {
+              // '</script' metni dize icinde kalmis olabilir: '<\/script' JS'te ayni dizedir
+              yeni = yeni.replace(/<\/script/gi, '<\\/script')
+              if (scriptSonu(yeni + '</script>', 0) !== yeni.length) throw new Error('blok sonu degisti')
+            } else if (/<\/style/i.test(yeni)) throw new Error('</style metni')
+          } catch (e) {
+            say.atlanan++
+            console.warn(`[satir-ici-kucult] ${script ? 'script' : 'style'} blogu (konum ${bas}) kucultulmedi: ${e.message}`)
+            continue
+          }
+          say.blok++
+          if (script) { say.js0 += govde.length; say.js1 += yeni.length } else { say.css0 += govde.length; say.css1 += yeni.length }
+          cikti += html.slice(i, bas) + yeni
+          i = son
+        }
+        cikti += html.slice(i)
+        console.log(`[satir-ici-kucult] ${say.blok} blok: JS ${kb(say.js0)} -> ${kb(say.js1)}, CSS ${kb(say.css0)} -> ${kb(say.css1)}` +
+          (say.atlanan ? `, ${say.atlanan} blok aslindan birakildi` : ''))
+        return cikti
+      },
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   // .env icindeki TUM degerleri (VITE_ oneki olmayanlar dahil) process.env'e
   // yukle ki api/ ve lib/ fonksiyonlari yerelde de anahtarlara erisebilsin
@@ -208,7 +308,7 @@ export default defineConfig(({ mode }) => {
   for (const [k, v] of Object.entries(env)) if (!(k in process.env)) process.env[k] = v
 
   return {
-    plugins: [localApiPlugin()],
+    plugins: [localApiPlugin(), satirIciKucult()],
     server: {
       host: true,
       port: Number(process.env.PORT) || 5173,
