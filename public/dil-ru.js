@@ -7082,6 +7082,7 @@ window.DIL_RU={
   "Şartname kodları binaya aittir - önce Varsayılan Bina seçin":"Коды спецификаций принадлежат зданию — сначала выберите здание по умолчанию",
   "şartname kodu":"код спецификации",
   "Şartname kodu":"Код спецификации",
+  "Liste kodu":"Код списка",
   "Şartname Kodu":"Код спецификации",
   "Şartname kodu gerekli":"Нужен код спецификации",
   "Şartname kodu, adı ya da bölüm ara":"Поиск по коду, названию спецификации или разделу",
