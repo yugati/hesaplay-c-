@@ -24388,6 +24388,7 @@ function openBinaModal(){
       <div id="nb_levels" class="hidden" style="margin-top:9px;border:1px solid var(--line);border-radius:9px;padding:10px">
         <p style="font-size:11px;color:var(--dim);font-family:var(--mono);margin-bottom:8px">Bu binada kullanılacak kırılım seviyeleri. Toplama zinciri: Oda &rarr; Fragment &rarr; Kat &rarr; Şartname &rarr; Proje. Metraj eldeki veriye göre herhangi bir seviyeye girilebilir.</p>
         ${LOK_LEVELS.map(([v,l])=>`<label style="display:flex;align-items:center;gap:7px;cursor:pointer;text-transform:none;padding:3px 0"><input type="checkbox" class="nb_lv" value="${v}" ${LOK_OPTIONAL_LEVELS.has(v)?'':'checked'} style="width:auto;margin:0"> ${l}${LOK_OPTIONAL_LEVELS.has(v)?' <span style="font-size:10px;color:var(--mute)">(opsiyonel ayırıcı - aynı katta fragment no tekrar ediyorsa)</span>':''}</label>`).join('')}
+        ${lokAdlariFormHtml('nb_ad')}
         <div style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
           <p style="font-size:11px;color:var(--dim);font-family:var(--mono);margin-bottom:8px">Kat kurulumu (opsiyonel): kat sayısı girilirse "Kat 1..N" otomatik oluşturulur. İlk kot + kot adımı yalnızca HIZLI DOLDURMA içindir - aşağıdaki listede her katın kotu ayrı ayrı düzenlenebilir (endüstriyel projelerde kat yükseklikleri eşit ilerlemeyebilir). Günlük rapor girişinde lokasyon seçilince kat/kot otomatik dolar.</p>
           <div class="frow three" style="margin-bottom:0">
@@ -24442,8 +24443,10 @@ async function saveNewBina(){
   const sel=[...document.querySelectorAll('.nb_lv:checked')].map(x=>x.value);
   const levels=LOK_LEVELS.map(l=>l[0]).filter(v=>sel.includes(v)); // sira sabit: kat > aks > fragment > oda
   if(model==='parcali'&&!levels.length){toast('En az bir kırılım seviyesi seçin','err');return;}
+  const adR=model==='parcali'?lokAdlariOku('nb_ad'):{adlar:{}};
+  if(adR.hata){ toast(adR.hata,'err'); return; }
   await sbInsertProjeBuilding(b); DB.proje.buildings.push(b);
-  await setBinaGiris(b,{model,levels});
+  await setBinaGiris(b,Object.keys(adR.adlar).length?{model,levels,adlar:adR.adlar}:{model,levels});
   // kat kurulumu: kat sayisi girildiyse "Kat 1..N" dugumleri otomatik olusturulur.
   // Kot degerleri TEK TEK listedeki kutulardan okunur (ilk kot/adim sadece on-doldurmaydi) -
   // esit ilerlemeyen kat yukseklikleri boylece dogru kaydedilir; bos birakilan katta kot tutulmaz
@@ -24463,7 +24466,7 @@ async function saveNewBina(){
     DB.proje.lokasyonlar.push(...nodes);
     katNote=', '+katN+' kat otomatik oluşturuldu';
   }
-  logAction('define','Bina eklendi: '+b+' ('+(model==='parcali'?'parçalı giriş: '+levels.map(lokLevelLabel).join('>'):'tüm giriş')+katNote+')');
+  logAction('define','Bina eklendi: '+b+' ('+(model==='parcali'?'parçalı giriş: '+levels.map(v=>lokLevelLabel(v,b)).join('>'):'tüm giriş')+katNote+')');
   closeModal(); setPBina(b);
   if(model==='parcali') openLokasyonModal(b);
 }
@@ -24480,6 +24483,7 @@ function openBinaGirisModal(bina){
       <div id="bg_levels" class="${cfg.model==='parcali'?'':'hidden'}" style="margin-top:9px;border:1px solid var(--line);border-radius:9px;padding:10px">
         <p style="font-size:11px;color:var(--dim);font-family:var(--mono);margin-bottom:8px">Kırılım seviyeleri. Toplama zinciri: Oda &rarr; Fragment &rarr; (Aks) &rarr; Kat &rarr; Şartname &rarr; Proje. Aks / Bölge opsiyonel ayırıcıdır: aynı katta fragment numaraları tekrar ediyorsa katı önce aks aralarına bölün; gerekmeyen katta atlanabilir.</p>
         ${LOK_LEVELS.map(([v,l])=>`<label style="display:flex;align-items:center;gap:7px;cursor:pointer;text-transform:none;padding:3px 0"><input type="checkbox" class="bg_lv" value="${v}" ${(!cfg.levels||!cfg.levels.length)?(LOK_OPTIONAL_LEVELS.has(v)?'':'checked'):(cfg.levels.includes(v)?'checked':'')} style="width:auto;margin:0"> ${l}${LOK_OPTIONAL_LEVELS.has(v)?' <span style="font-size:10px;color:var(--mute)">(opsiyonel ayırıcı - aynı katta fragment no tekrar ediyorsa)</span>':''}</label>`).join('')}
+        ${lokAdlariFormHtml('bg_ad',bina)}
       </div>
     </div>
   </div><div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">İptal</button><button class="btn btn-add" onclick="saveBinaGiris('${esc(bina)}')">Kaydet</button></div></div></div>`;
@@ -24490,6 +24494,9 @@ async function saveBinaGiris(bina){
   const sel=[...document.querySelectorAll('.bg_lv:checked')].map(x=>x.value);
   const levels=LOK_LEVELS.map(l=>l[0]).filter(v=>sel.includes(v));
   if(model==='parcali'&&!levels.length){toast('En az bir kırılım seviyesi seçin','err');return;}
+  // seviye adlari: parcalida formdan okunur; tume donuste mevcut adlar saklanir (geri donulurse kaybolmasin)
+  const adR=model==='parcali'?lokAdlariOku('bg_ad'):{adlar:lokSeviyeAdlari(bina)||{}};
+  if(adR.hata){ toast(adR.hata,'err'); return; }
   // parcaliden tume donus: lokasyon verisi varsa engelle (metraj/montaj baglari kopmasin)
   if(model==='tum'&&binaParcali(bina)){
     const loks=binaLoklar(bina);
@@ -24500,8 +24507,10 @@ async function saveBinaGiris(bina){
     if(loks.length&&!confirm(loks.length+' tanımlı lokasyon silinecek. Devam edilsin mi?'))return;
     if(loks.length){ await sbDeleteProjeLokasyonlar(loks.map(l=>l.id)); DB.proje.lokasyonlar=DB.proje.lokasyonlar.filter(l=>l.bina!==bina); }
   }
-  await setBinaGiris(bina,{model,levels});
-  logAction('define','Bina giriş modeli: '+bina+' -> '+(model==='parcali'?'parçalı ('+levels.map(lokLevelLabel).join('>')+')':'tum'));
+  const yeniCfg={...binaGiris(bina),model,levels};
+  if(Object.keys(adR.adlar).length) yeniCfg.adlar=adR.adlar; else delete yeniCfg.adlar;
+  await setBinaGiris(bina,yeniCfg);
+  logAction('define','Bina giriş modeli: '+bina+' -> '+(model==='parcali'?'parçalı ('+levels.map(v=>lokLevelLabel(v,bina)).join('>')+')':'tum'));
   closeModal(); render(); toast('Giriş modeli kaydedildi');
   // Binalar yonetim ekranindayken genis calisma alanina, diger ekranlarda kompakt modala yonlendir
   if(model==='parcali'&&!binaLoklar(bina).length){ if(PBINAY) openLokWorkspace(bina); else openLokasyonModal(bina); }
@@ -24539,11 +24548,11 @@ function renderLokTree(bina){
   binaOzelLoklar(bina).forEach(l=>rows.push(`<div style="display:flex;align-items:center;gap:7px;padding:6px 8px;margin-left:${(l.derin||0)*22}px;border:1px dashed var(--line);border-radius:8px;margin-bottom:5px" title="${esc(l.name)} - kat dışı yer; ağaca düğüm olarak eklenmez">
         <span class="cat-tag" style="background:var(--amber)22;color:var(--amber);font-size:9px;flex-shrink:0">${esc(lokSeviyeAd(l).toLocaleUpperCase('tr'))}</span>
         <b style="flex:1;font-size:13px">${esc(l.ad)}</b></div>`));
-  w.innerHTML=(rows.join('')||`<div class="empty" style="padding:20px"><p>Henüz lokasyon tanımlanmadı</p><span style="font-size:12px">Aşağıdaki butonla ilk ${lokLevelLabel(levels[0])} kaydını ekleyin</span></div>`)
-    +`<button class="add-line" onclick="lokAdd('${esc(bina)}',null,'${levels[0]}')">+ ${lokLevelLabel(levels[0])} Ekle</button><button class="add-line" onclick="openOlusumAyar('${esc(bina)}')">Oluşum Ayarları</button>`;
+  w.innerHTML=(rows.join('')||`<div class="empty" style="padding:20px"><p>Henüz lokasyon tanımlanmadı</p><span style="font-size:12px">Aşağıdaki butonla ilk ${esc(lokLevelLabel(levels[0],bina))} kaydını ekleyin</span></div>`)
+    +`<button class="add-line" onclick="lokAdd('${esc(bina)}',null,'${levels[0]}')">+ ${esc(lokLevelLabel(levels[0],bina))} Ekle</button><button class="add-line" onclick="openOlusumAyar('${esc(bina)}')">Oluşum Ayarları</button>`;
 }
 async function lokAdd(bina,parentId,level){
-  const v=prompt('Yeni '+lokAltSeviyeAd(parentId?getLok(parentId):null,level)+' adı'+(parentId?' ('+lokPath(parentId)+' altına)':'')+':'); if(!v||!v.trim())return;
+  const v=prompt('Yeni '+lokAltSeviyeAd(parentId?getLok(parentId):null,level,bina)+' adı'+(parentId?' ('+lokPath(parentId)+' altına)':'')+':'); if(!v||!v.trim())return;
   const name=v.trim();
   const dup=lokChildren(bina,parentId).find(l=>norm(l.name)===norm(name));
   if(dup){toast('Bu ad aynı seviyede zaten var','err');return;}
@@ -24669,7 +24678,7 @@ function renderLokWorkspace(bina){
   const cfg=binaGiris(bina); const parcali=cfg.model==='parcali';
   const levels=cfg.levels&&cfg.levels.length?cfg.levels:LOK_DEFAULT_LEVELS;
   const bc=`<div class="sel-bc"><button onclick="closeLokWorkspace()">${icoArr('left')} Binalar</button></div>`;
-  const head=`<div class="sel-head"><h2>Lokasyon Kırılımı — ${esc(bina)}</h2><p>Binanın kırılım ağacını geniş alanda düzenleyin. Metraj, sipariş ve montaj bu parçalara bağlanır; toplamlar aşağıdan yukarı (${levels.slice().reverse().map(lokLevelLabel).join(' → ')}) kendiliğinden toplanır.</p></div>`;
+  const head=`<div class="sel-head"><h2>Lokasyon Kırılımı — ${esc(bina)}</h2><p>Binanın kırılım ağacını geniş alanda düzenleyin. Metraj, sipariş ve montaj bu parçalara bağlanır; toplamlar aşağıdan yukarı (${levels.slice().reverse().map(v=>esc(lokLevelLabel(v,bina))).join(' → ')}) kendiliğinden toplanır.</p></div>`;
   if(!parcali) return `<div class="sel-wrap" style="max-width:1000px">${bc}${head}
     <div class="empty" style="padding:44px 20px"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/></svg>
       <p>Bu bina "Tüm Giriş" modelinde</p><span style="font-size:12px">Lokasyon kırılımı (Kat / Aks / Fragment / Oda) tanımlamak için binayı Parçalı Giriş modeline alın</span></div>
@@ -24678,7 +24687,7 @@ function renderLokWorkspace(bina){
   const loks=binaLoklar(bina);
   const use=lokwUsageMap(bina);
   const nesilN=loks.filter(l=>lokNesilMi(l.level)).length; // odalarin altindaki Mikro / Nano ... agac dugumleri
-  const stats=levels.map(lv=>`<span class="lokw-stat"><span class="lokw-lvl" style="--lc:${lokwLevelColor(lv)}">${lokLevelLabel(lv).toLocaleUpperCase('tr')}</span><b>${loks.filter(l=>l.level===lv).length}</b></span>`).join('')
+  const stats=levels.map(lv=>`<span class="lokw-stat"><span class="lokw-lvl" style="--lc:${lokwLevelColor(lv)}">${esc(lokLevelLabel(lv,bina).toLocaleUpperCase('tr'))}</span><b>${loks.filter(l=>l.level===lv).length}</b></span>`).join('')
     +(nesilN?`<span class="lokw-stat" title="Yaprakların altında büyüyen alt nesil (Mikro, Nano ...) düğümleri"><span class="lokw-lvl" style="--lc:#b7791f">ALT NESİL</span><b>${nesilN}</b></span>`:'')
     +`<span class="lokw-stat">Bağlı veri: <b>${use.total.metraj}</b> metraj · <b>${use.total.alim}</b> alım · <b>${use.total.montaj}</b> montaj</span>`;
   // arama: eslesen dugum + atalari + alt agaci gorunur kalir, agac otomatik acilir
@@ -24691,7 +24700,7 @@ function renderLokWorkspace(bina){
     } });
   }
   const addRow=(level,depth,ust)=>`<div class="lokw-add" style="margin-left:${depth*26}px">
-      <span class="lokw-lvl" style="--lc:${lokwLevelColor(level)}">${esc(lokAltSeviyeAd(ust||null,level).toUpperCase())}</span>
+      <span class="lokw-lvl" style="--lc:${lokwLevelColor(level)}">${esc(lokAltSeviyeAd(ust||null,level,bina).toUpperCase())}</span>
       <input id="lokw_add" placeholder='Ad girin — virgül ile çoklu, "Oda 1..8" ile seri ekleme' onkeydown="lokwAddKeydown(event,'${esc(bina)}')">
       <button class="btn btn-add" style="padding:7px 14px" onclick="lokwAddSubmit('${esc(bina)}')">Ekle</button>
       <button class="mini-btn" title="Kapat (Esc)" onclick="lokwCancelAdd()">x</button>
@@ -24760,9 +24769,9 @@ function renderLokWorkspace(bina){
     <button class="btn btn-ghost" onclick="openBinaGirisModal('${esc(bina)}')">Giriş Modeli</button>
     <button class="btn btn-ghost" title="Bina Geneli, Dış Cephe, yönler ve kendi kümeleriniz" onclick="openOlusumAyar('${esc(bina)}')">Oluşum Ayarları</button>
     <span style="flex:1"></span>
-    <button class="btn btn-add" onclick="lokwStartAdd('','${levels[0]}')">${icoPlus()} ${lokLevelLabel(levels[0])} Ekle</button>
+    <button class="btn btn-add" onclick="lokwStartAdd('','${levels[0]}')">${icoPlus()} ${esc(lokLevelLabel(levels[0],bina))} Ekle</button>
   </div>`;
-  const tree=`<div class="lokw-tree">${rows.join('')||`<div class="empty" style="padding:26px"><p>${q?'Aramayla eşleşen lokasyon yok':'Henüz lokasyon tanımlanmadı'}</p><span style="font-size:12px">${q?'Arama kutusunu temizleyin':'"'+lokLevelLabel(levels[0])+' Ekle" ile başlayın'+(levels[0]==='kat'?' veya Hızlı Kat Üret kullanın':'')}</span></div>`}${ozelRows?`<div class="lokw-hint" style="margin:10px 0 4px">Oluşumlar (kat dışı yerler) - ağaçta düğüm değil; Saha Kaydı / Saha Linki / sipariş / metraj bu yerlere kayıt bağlar. Eklemek ve düzenlemek için <b>Oluşum Ayarları</b>:</div>${ozelRows}`:''}
+  const tree=`<div class="lokw-tree">${rows.join('')||`<div class="empty" style="padding:26px"><p>${q?'Aramayla eşleşen lokasyon yok':'Henüz lokasyon tanımlanmadı'}</p><span style="font-size:12px">${q?'Arama kutusunu temizleyin':'"'+esc(lokLevelLabel(levels[0],bina))+' Ekle" ile başlayın'+(levels[0]==='kat'?' veya Hızlı Kat Üret kullanın':'')}</span></div>`}${ozelRows?`<div class="lokw-hint" style="margin:10px 0 4px">Oluşumlar (kat dışı yerler) - ağaçta düğüm değil; Saha Kaydı / Saha Linki / sipariş / metraj bu yerlere kayıt bağlar. Eklemek ve düzenlemek için <b>Oluşum Ayarları</b>:</div>${ozelRows}`:''}
     <p class="lokw-hint">Çift tık: yeniden adlandır · Enter: ekle/kaydet · Esc: vazgeç. Ekleme kutusu açık kalır, arka arkaya hızlı giriş yapılabilir. Kopyala butonu dalı tüm alt lokasyonlarıyla çoğaltır. Bağlı metraj/alım/montaj kaydı olan dallar silinemez. "Bilgi" düğmesi odanın adını / alanını / kategorisini / notunu, "Not" düğmesi kat notunu girer; toplu giriş için Akış görünümündeki "Toplu Kurulum" (Excel) kullanılır.</p>
   </div>`;
   return `<div class="sel-wrap" style="max-width:1000px">${bc}${head}
@@ -24882,7 +24891,7 @@ function openLokBilgiModal(id){
   const l=getLok(id); if(!l)return;
   if(!guard('define',{bina:l.bina}))return;
   const oda=l.level==='oda';
-  const html=`<div class="modal-bg" onclick="if(event.target===this)modalKazaKapat()"><div class="modal"><div class="modal-head"><h3>${esc(lokLevelLabel(l.level))} Bilgisi</h3><button class="mini-btn" onclick="closeModal()">x</button></div><div class="modal-body">
+  const html=`<div class="modal-bg" onclick="if(event.target===this)modalKazaKapat()"><div class="modal"><div class="modal-head"><h3>${esc(lokLevelLabel(l.level,l.bina))} Bilgisi</h3><button class="mini-btn" onclick="closeModal()">x</button></div><div class="modal-body">
     <p class="t-meta" style="margin-bottom:12px">${esc(l.bina)} / ${esc(lokPath(id))}</p>
     ${oda?`<div class="frow"><label>Oda Adı</label><input id="lbm_kul" value="${esc(l.kullanim||'')}" placeholder="örn. Elektrik odası, Vestibul, Depo, Koridor"></div>
     <div class="frow"><label>Alan (m2)</label><input id="lbm_alan" inputmode="decimal" value="${l.alan!=null?esc(lokAlanTxt(l.alan)):''}" placeholder="örn. 18,5"></div>
@@ -25306,7 +25315,7 @@ function flowNesilOlcek(S,g){
 // Boy yazimi: 12.5 -> "12,5"
 function flowBoyYaz(olc){ return String(Math.round(olc*1000)/10).replace('.',','); }
 // lokasyon dugumunun seviye cipi: zincir seviyesi (ODA) ya da nesilli rol (MIKRO-GOVDE)
-function flowLokEtiket(l,g){ return lokNesilMi(l.level)?nesilRolAd(l.level,g||1):lokLevelLabel(l.level); }
+function flowLokEtiket(l,g){ return lokNesilMi(l.level)?nesilRolAd(l.level,g||1):lokLevelLabel(l.level,l.bina); }
 // kot karsilastirmasi binaKatNodeOf ile ayni okuma: "+8.400" = 8400 = 8.4
 function flowKotSayi(v){
   if(v==null||String(v).trim()==='') return null;
@@ -25994,11 +26003,11 @@ function flowBagKontrol(P,C){
   if(p.bina!==c.bina) return {ok:false,msg:'Farklı binaların düğümleri birbirine bağlanamaz'};
   if(!can('define',{bina:c.bina})) return {ok:false,msg:'Bu işlem için yetkiniz yok'};
   if(!lokChildLevels(fwmLevels(c.bina),p.level).includes(c.level))
-    return {ok:false,msg:`${lokLevelLabel(c.level)}, ${lokLevelLabel(p.level)} altına bağlanamaz (binanın kırılım zinciri)`};
+    return {ok:false,msg:`${lokLevelLabel(c.level,c.bina)}, ${lokLevelLabel(p.level,p.bina)} altına bağlanamaz (binanın kırılım zinciri)`};
   if(lokSubtreeIds(c.id).has(p.id)) return {ok:false,msg:'Döngü oluşur: kaynak, hedefin alt dalında'};
   if(lokHasParent(c,p.id)) return {ok:false,msg:'Bu iki düğüm zaten bağlı'};
   if(lokChildren(c.bina,p.id).some(x=>x.id!==c.id&&norm(x.name)===norm(c.name)))
-    return {ok:false,msg:`"${p.name}" altında aynı adlı bir ${lokLevelLabel(c.level).toLowerCase()} zaten var`};
+    return {ok:false,msg:`"${p.name}" altında aynı adlı bir ${lokLevelLabel(c.level,c.bina).toLowerCase()} zaten var`};
   const ilk=c.parentId?getLok(c.parentId):null, kc=lokKatOf(c.id), kp=lokKatOf(p.id);
   return {ok:true,birlesme:!!(ilk&&ilk.level===p.level&&kc&&kp&&kc.id===kp.id)};
 }
@@ -27800,8 +27809,8 @@ function renderBinaFlowMobil(){
   const ekle=d&&eh&&FLOWM.sekme==='kirilim'?(()=>{
     const lv=eh.lvls.includes(FLOWM.addLv)?FLOWM.addLv:eh.lvls[0];
     // nesil seviyeleri ebeveynin nesliyle adlanir (Mikro-Govde, Nano-Dal ...)
-    const ep=eh.pid?getLok(eh.pid):null, ad=x=>lokAltSeviyeAd(ep,x);
-    const ornOf=x=>x==='aks'?'A-B Aksi':x==='oda'?'Oda 1..8':x==='govde'?'Duvar, Tavan':x==='dal'?'Kuzey, Güney':x==='yaprak'?'Parça 1..4':lokLevelLabel(x)+' 1..4';
+    const ep=eh.pid?getLok(eh.pid):null, ad=x=>lokAltSeviyeAd(ep,x,eh.b);
+    const ornOf=x=>x==='aks'?'A-B Aksi':x==='oda'?'Oda 1..8':x==='govde'?'Duvar, Tavan':x==='dal'?'Kuzey, Güney':x==='yaprak'?'Parça 1..4':lokLevelLabel(x,eh.b)+' 1..4';
     const orn=lv==='aks'?'A-B Aksi, C-D Aksi':lv==='oda'?'Oda 1..8, Depo':ornOf(lv);
     return `<div class="fwm-alt">
       ${eh.lvls.length>1?`<select class="fwm-lv" onchange="FLOWM.addLv=this.value;document.getElementById('fwm_add').placeholder=this.selectedOptions[0].dataset.orn">${eh.lvls.map(x=>`<option value="${x}" data-orn="${esc(ad(x))} ekle: orn. ${esc(ornOf(x))}" ${x===lv?'selected':''}>${esc(ad(x))}</option>`).join('')}</select>`:''}
@@ -27867,7 +27876,7 @@ function fwmBinaHtml(b){
       </div>
     </div>
     ${parcali
-      ?`<div class="fwm-sec">Kırılım <span>${kids.length}</span></div>${fwmListe(kids.map(fwmLokKart),'Henüz '+esc(lokLevelLabel(fwmLevels(b)[0]).toLowerCase())+' yok'+(d?' - aşağıdaki kutudan ekleyin (seri: "Kat 1..8")':''))}`
+      ?`<div class="fwm-sec">Kırılım <span>${kids.length}</span></div>${fwmListe(kids.map(fwmLokKart),'Henüz '+esc(lokLevelLabel(fwmLevels(b)[0],b).toLowerCase())+' yok'+(d?' - aşağıdaki kutudan ekleyin (seri: "Kat 1..8")':''))}`
       :`<div class="fwm-bos">Bu bina <b>Tüm Giriş</b> modelinde - kat/oda kırılımı yok.${d?' Kırılım için "Giriş Modeli"ni Parçalı yapın.':''}</div>`}`;
 }
 function fwmLokHtml(l){
@@ -29007,7 +29016,7 @@ function flowBinaPanel(b){
   const pct=tt>0?Math.min(100,gg/tt*100):0;
   const d=can('define');
   return `<h3 style="color:${col}">${esc(b)}</h3>
-    <div class="fw-path">${parcali?'Parçalı giriş · '+levels.map(lokLevelLabel).join(' → '):'Tüm giriş (kırılımsız)'}${pasif?' · <span style="color:var(--amber)">PASİF</span>':''}</div>
+    <div class="fw-path">${parcali?'Parçalı giriş · '+levels.map(v=>esc(lokLevelLabel(v,b))).join(' → '):'Tüm giriş (kırılımsız)'}${pasif?' · <span style="color:var(--amber)">PASİF</span>':''}</div>
     <div class="fw-stat"><span>Şartname kalemi</span><b>${specs.length}</b></div>
     <div class="fw-stat"><span>Sipariş / fatura</span><b>${orders.length}</b></div>
     <div class="fw-stat"><span>Lokasyon</span><b>${loks.length}</b></div>
@@ -29044,7 +29053,7 @@ function olusumEkleHtml(b,katSeviye){
   if(!sirali.some(x=>x.id===_OLU.ust)) _OLU.ust=sirali.some(x=>x.id==='dis')?'dis':'genel';
   const tur=(v,ad)=>`<button type="button" class="btn ${(v==='kat')===kat?'btn-add':'btn-ghost'}" style="padding:5px 12px;font-size:11.5px" onclick="olusumTurSec('${v}')">${ad}</button>`;
   return `<div class="fw-sec">Oluşum Ekle</div>
-    <div class="fw-inline" style="gap:6px;margin-bottom:7px">${tur('kat',esc(lokLevelLabel(katSeviye)))}${tur('olusum','Oluşum (küme)')}</div>
+    <div class="fw-inline" style="gap:6px;margin-bottom:7px">${tur('kat',esc(lokLevelLabel(katSeviye,b)))}${tur('olusum','Oluşum (küme)')}</div>
     ${kat
       ?`<div class="fw-inline"><input class="fw-inp" id="fw_add" placeholder='örn. Kat 1..8' onkeydown="if(event.key==='Enter')flowAdd('${esc(b)}','','${katSeviye}')"><button class="btn btn-add" style="padding:7px 12px" onclick="flowAdd('${esc(b)}','','${katSeviye}')">Ekle</button></div>`
       :`<label class="fw-lbl">Bağlı olduğu oluşum</label>
@@ -29139,11 +29148,11 @@ function flowLokPanel(l){
     const cands=pl?binaLoklar(b).filter(x=>x.level===pl&&katIds.has(x.id)&&!lokHasParent(l,x.id)):[];
     const same=lokSameNameInKat(l);
     sharedHtml=`<div class="fw-sec">Bağlı Olduğu Parçalar (${parents.length})</div>
-      ${parents.map((p,i)=>`<div class="fw-srt"><div style="flex:1;min-width:0"><div class="fw-srt-code">${esc(p.name)}</div><div class="fw-srt-name">${esc(lokLevelLabel(p.level))}${i===0?' · birincil':''}</div></div>${d&&parents.length>1?`<button class="mini-btn del" title="Bu parçayla bağı kaldır" onclick="flowUnlinkParent('${l.id}','${p.id}')">${icoTrash()}</button>`:''}</div>`).join('')||`<p class="fw-path" style="margin-bottom:0">Doğrudan binaya bağlı.</p>`}
+      ${parents.map((p,i)=>`<div class="fw-srt"><div style="flex:1;min-width:0"><div class="fw-srt-code">${esc(p.name)}</div><div class="fw-srt-name">${esc(lokLevelLabel(p.level,p.bina))}${i===0?' · birincil':''}</div></div>${d&&parents.length>1?`<button class="mini-btn del" title="Bu parçayla bağı kaldır" onclick="flowUnlinkParent('${l.id}','${p.id}')">${icoTrash()}</button>`:''}</div>`).join('')||`<p class="fw-path" style="margin-bottom:0">Doğrudan binaya bağlı.</p>`}
       ${d&&same.length?`<p class="fw-path" style="margin:9px 0 6px">Bu katta aynı numarayla ${same.length} ayrı düğüm daha var. Oda numarası tekil olduğu için bunlar aynı odadır; birleştirince tek düğüm olur ve parçaların hepsine bağlı kalır (metraj/alım/montaj kayıtları korunur).</p>
       <button class="btn btn-add" style="width:100%" onclick="flowMergeSame('${l.id}')">Aynı Numaralı ${same.length+1} Düğümü Birleştir</button>`:''}
       ${d&&cands.length?`<div class="fw-sec">Başka Parçaya Da Bağla</div>
-      <p class="fw-path" style="margin-bottom:6px">Oda birden fazla ${esc(lokLevelLabel(pl).toLowerCase())} kesitini birlikte tamamlıyorsa ikinci kopya açmayın - buradan bağlayın.</p>
+      <p class="fw-path" style="margin-bottom:6px">Oda birden fazla ${esc(lokLevelLabel(pl,b).toLowerCase())} kesitini birlikte tamamlıyorsa ikinci kopya açmayın - buradan bağlayın.</p>
       <div class="fw-inline"><select class="fw-inp" id="fw_link">${cands.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button class="btn btn-add" style="padding:7px 12px" onclick="flowLinkParent('${l.id}')">Bağla</button></div>`:''}`;
   }
   // ODA / KAT BILGISI: oda adi, alan (m2), kategori 1 / 2, not - yetkili kisi panelden duzenler, digerleri okur
@@ -29180,7 +29189,7 @@ function flowLokPanel(l){
         <button class="btn btn-ghost" onclick="flowNkDegis('${l.id}')">${esc(sonraki)}i ${FLOWW.nk[l.id]?'Göster':'Gizle'}</button></div>`:''}`:''}`;
   }
   // ekleme kutusu ornekleri: nesil seviyeleri icin oda icinden tanidik parcalar
-  const ornek=cl=>cl==='aks'?'A-B Aksi, C-D Aksi':cl==='oda'?'Oda 1..8, Depo':cl==='govde'?'Duvar, Döşeme, Tavan':cl==='dal'?'Kuzey, Güney':cl==='yaprak'?'Parça 1..4':lokLevelLabel(cl)+' 1..4';
+  const ornek=cl=>cl==='aks'?'A-B Aksi, C-D Aksi':cl==='oda'?'Oda 1..8, Depo':cl==='govde'?'Duvar, Döşeme, Tavan':cl==='dal'?'Kuzey, Güney':cl==='yaprak'?'Parça 1..4':lokLevelLabel(cl,b)+' 1..4';
   return `<h3><span class="lokw-lvl" style="--lc:${lc};vertical-align:2px">${esc(lokSeviyeAd(l).toLocaleUpperCase('tr'))}</span> ${esc(l.name)}</h3>
     <div class="fw-path">${esc(b)} / ${esc(lokPath(l.id))}${lokIsShared(l)?' <span class="fw-shared" style="vertical-align:1px">'+lokParentIds(l).length+' parça</span>':''}</div>
     ${l.level==='oda'&&(lokKullanim(l)||lokKategori(l).txt)?`<div class="fw-path" style="color:var(--ink);font-weight:600">${esc(lokKullanim(l))}${lokKategori(l).txt?`<span style="font-weight:400;color:var(--mute)">${lokKullanim(l)?' · ':''}${esc(lokKategori(l).txt)}</span>`:''}</div>`:''}
@@ -29343,7 +29352,7 @@ function openBulkSetupModal(preBina,yeniAd){
   const durum=sec==='__new'
     ?`Yeni bina kurulacak: şablonda Katlar sayfası da olur (kat + kot). Kırılım zinciri dosyada kullandığınız seviyelere göre (Kat &gt; Oda, varsa Aks / Fragment) belirlenir. Yeni binada henüz şartname olmadığı için Malzemeler sayfası kullanılamaz.`
     :(bi?(bi.parcali
-      ?`Kırılım zinciri: <b>${bi.levels.map(lokLevelLabel).join(' &gt; ')}</b> · ${bi.kat} kat${bi.kat?` (${bi.kotlu===bi.kat?'hepsinin':bi.kotlu+' tanesinin'} kotu girili)`:''}, ${bi.oda} oda${bi.oda?` (${bi.kullanimli} tanesinin adı, ${bi.kategorili} tanesinin kategorisi girili)`:''}.${bi.kat?' Odalar KOT sütunundan binanın katlarına atanır'+(bi.kotlu<bi.kat?' - kotu girilmemiş katlara yalnız KAT sütunuyla oda atanabilir':'')+'.':' Binada kat yok: şablonda Katlar sayfası da olur (kat + kot).'}`
+      ?`Kırılım zinciri: <b>${bi.levels.map(v=>esc(lokLevelLabel(v,sec))).join(' &gt; ')}</b> · ${bi.kat} kat${bi.kat?` (${bi.kotlu===bi.kat?'hepsinin':bi.kotlu+' tanesinin'} kotu girili)`:''}, ${bi.oda} oda${bi.oda?` (${bi.kullanimli} tanesinin adı, ${bi.kategorili} tanesinin kategorisi girili)`:''}.${bi.kat?' Odalar KOT sütunundan binanın katlarına atanır'+(bi.kotlu<bi.kat?' - kotu girilmemiş katlara yalnız KAT sütunuyla oda atanabilir':'')+'.':' Binada kat yok: şablonda Katlar sayfası da olur (kat + kot).'}`
       :`<span style="color:var(--amber)">Bu bina "Tüm Giriş" modelinde - kat/oda kurulumu için önce <b>Giriş Modeli</b>'ni Parçalı yapın (rapor girişinde Kat zorunlu hale gelir). Malzemeler sayfasındaki oda/kat'siz (bina geneli) satırlar yine kurulabilir.</span>`):'');
   const html=`<div class="modal-bg" onclick="if(event.target===this)modalKazaKapat()"><div class="modal"><div class="modal-head"><h3>Toplu Kurulum (Excel)</h3><button class="mini-btn" onclick="closeModal()">x</button></div><div class="modal-body">
     <p style="font-size:12px;color:var(--mute);margin-bottom:12px;line-height:1.55">Tek Excel dosyasıyla binanın <b>odalarını</b> toplu girer: <b>kot, oda no (KKS), alan (m2), Kategori 1 / Kategori 2, oda adı</b>. Oda, <b>kotuna göre</b> binadaki kata atanır - proje oda listesini (Kot | Kot (m) | Tam KKS Kodu | Alan | Kat.* | Kat.**) Odalar sayfasına olduğu gibi yapıştırabilirsiniz. İsteğe bağlı olarak odalara / katlara yerleştirilen <b>özel no'lu malzemeleri</b> de kurar (şartname BÖLÜM + KAT'tan otomatik bulunur). Mevcut kayıt silinmez; aynı dosyayı tekrar yüklemek mükerrer kayıt oluşturmaz. Yüklemeden sonra <b>önizleme</b> gelir - siz onaylamadan hiçbir şey yazılmaz.</p>
@@ -29701,7 +29710,7 @@ function _bulkParse(wb,bina,isNew){
   if(os&&os.rows.length>1){
     const nVeri=os.rows.slice(1).filter(r=>!_bulkBosSatir(r)).length; p.sayfaVar.oda=nVeri;
     if(!parcaliOk){ if(nVeri) E('Odalar',os.r0+1,'bu bina "Tüm Giriş" modelinde - oda kurulumu yapılamaz ('+nVeri+' satır atlandı). Önce Giriş Modeli\'ni Parçalı yapın'); }
-    else if(!has('oda')){ if(nVeri) E('Odalar',os.r0+1,'bu binanın kırılım zincirinde Oda seviyesi yok ('+chain.map(lokLevelLabel).join(' > ')+') - '+nVeri+' satır atlandı'); }
+    else if(!has('oda')){ if(nVeri) E('Odalar',os.r0+1,'bu binanın kırılım zincirinde Oda seviyesi yok ('+chain.map(v=>lokLevelLabel(v,bina)).join(' > ')+') - '+nVeri+' satır atlandı'); }
     else{
     const po=_hdrMap(os.rows[0]);
     const basliklar=os.rows[0].map(h=>norm(String(h==null?'':h).trim()));
@@ -29756,8 +29765,8 @@ function _bulkParse(wb,bina,isNew){
         if(c.length===1&&katById.get(c[0].katId)) kat=katById.get(c[0].katId);
         else { E('Odalar',rn,c.length>1?'KOT ve KAT boş, "'+kod+'" odası '+c.length+' katta var - KOT ya da KAT yazın':'KOT ve KAT boş - oda hangi kata atanacak bilinmiyor'); continue; }
       }
-      if(aksNm&&!has('aks')){ E('Odalar',rn,'AKS / BÖLGE yazılmış ama bu binanın kırılım zincirinde Aks yok ('+chain.map(lokLevelLabel).join(' > ')+') - Giriş Modeli\'nden açın ya da sütunu boş bırakın'); continue; }
-      if(frNm&&!has('fragment')){ E('Odalar',rn,'FRAGMENT yazılmış ama bu binanın kırılım zincirinde Fragment yok ('+chain.map(lokLevelLabel).join(' > ')+') - Giriş Modeli\'nden açın ya da sütunu boş bırakın'); continue; }
+      if(aksNm&&!has('aks')){ E('Odalar',rn,'AKS / BÖLGE yazılmış ama bu binanın kırılım zincirinde Aks yok ('+chain.map(v=>lokLevelLabel(v,bina)).join(' > ')+') - Giriş Modeli\'nden açın ya da sütunu boş bırakın'); continue; }
+      if(frNm&&!has('fragment')){ E('Odalar',rn,'FRAGMENT yazılmış ama bu binanın kırılım zincirinde Fragment yok ('+chain.map(v=>lokLevelLabel(v,bina)).join(' > ')+') - Giriş Modeli\'nden açın ya da sütunu boş bırakın'); continue; }
       // bundan sonra satir atlanmaz: sayimlar (kategori, kot -> kat) yalniz kurulan satirlari icerir
       if(k1||k2){ const kk=kategoriKanon(k1,k2); k1=kk.k1; k2=kk.k2; }
       if(kotAta) kotEsleEkle(kot.mm,kotAta,rn);
@@ -30004,7 +30013,7 @@ function renderBulkPreview(){
       ${p.sayfaVar.mal?stat(newMatCount,'kütüphaneye yeni ürün'):''}
       ${(p.yerler||[]).length?stat(yerSec.length,'mevcut kaleme yer'):''}
     </div>
-    ${p.isNew&&p.levels?`<p style="font-size:12px;color:var(--mute)">Yeni binanın kırılım zinciri: <b>${p.levels.map(lokLevelLabel).join(' &gt; ')}</b></p>`:''}
+    ${p.isNew&&p.levels?`<p style="font-size:12px;color:var(--mute)">Yeni binanın kırılım zinciri: <b>${p.levels.map(v=>esc(lokLevelLabel(v,p.bina))).join(' &gt; ')}</b></p>`:''}
     ${kotHtml}${yamaHtml}${yerHtml}${overHtml}${kgHtml}${srHtml}
     ${p.sartKat.size?`<p style="font-size:12px;color:var(--mute)">${p.sartKat.size} şartnamenin kat/oda kapsamı güncellenecek.</p>`:''}
     ${noteHtml}${warnHtml}${errHtml}
@@ -30259,7 +30268,7 @@ function renderBulkUndoModal(){
   if(plan){
     const toplam=plan.delLok.length+plan.delSpec.length+plan.delMat.length;
     canApply=toplam>0||(plan.patched||[]).length>0||!!(plan.sartAdded||plan.sartRestore)||(plan.yerGeri||[]).length>0;
-    const yol=id=>{ const l=getLok(id); return l?(lokPath(id)+' ('+lokLevelLabel(l.level)+')'):id; };
+    const yol=id=>{ const l=getLok(id); return l?(lokPath(id)+' ('+lokLevelLabel(l.level,l.bina)+')'):id; };
     preview=`<div class="matd-stats" style="grid-template-columns:repeat(3,1fr);margin-top:6px">
       ${plan.katN?stat(plan.katN,'kat silinecek'):''}
       ${plan.araN?stat(plan.araN,'aks / fragment silinecek'):''}
@@ -30465,7 +30474,7 @@ async function flowMergeSame(id){
   const l=getLok(id); if(!l)return;
   if(!guard('define',{bina:l.bina}))return;
   const same=lokSameNameInKat(l);
-  if(!same.length){ toast('Bu katta aynı numaralı başka '+lokLevelLabel(l.level).toLowerCase()+' yok'); return; }
+  if(!same.length){ toast('Bu katta aynı numaralı başka '+lokLevelLabel(l.level,l.bina).toLowerCase()+' yok'); return; }
   const use=lokwUsageMap(l.bina);
   const satir=x=>{ const u=use.sub[x.id]||{metraj:0,alim:0,montaj:0};
     const d=[u.metraj?u.metraj+' metraj':'',u.alim?u.alim+' alım':'',u.montaj?u.montaj+' montaj':''].filter(Boolean).join(', ');
@@ -32908,13 +32917,58 @@ function nesilAgacAd(g){ return g<=1?'Ana Ağaç':nesilOnek(g)+' Ağaç'; }
 // rol adi nesil onekiyle: "Govde" (1. nesil), "Mikro-Govde", "Nano-Yaprak" ...
 function nesilRolAd(rol,g){ const a=({kok:'Kök',govde:'Gövde',dal:'Dal',yaprak:'Yaprak'})[rol]||rol, o=nesilOnek(g); return o?o+'-'+a:a; }
 // dugumun seviye adi: zincir dugumu -> seviye adi (Oda); nesil dugumu -> nesilli rol adi (Mikro-Govde)
-function lokSeviyeAd(l){ return l&&lokNesilMi(l.level)?nesilRolAd(l.level,lokNesil(l)):lokLevelLabel(l?l.level:''); }
+function lokSeviyeAd(l){ return l&&lokNesilMi(l.level)?nesilRolAd(l.level,lokNesil(l)):lokLevelLabel(l?l.level:'',l?l.bina:null); }
 // p ebeveyninin altina eklenecek lv seviyesinin adi (ekleme dugmeleri / kutulari)
-function lokAltSeviyeAd(p,lv){
-  if(!lokNesilMi(lv)) return lokLevelLabel(lv);
+function lokAltSeviyeAd(p,lv,bina){
+  if(!lokNesilMi(lv)) return lokLevelLabel(lv,p?p.bina:bina);
   return nesilRolAd(lv,p?lokNesil(p)+(lokNesilSinir(p)?1:0):1);
 }
-function lokLevelLabel(lv){ if(lv==='katdisi') return 'Oluşum'; const x=LOK_LEVELS.find(l=>l[0]===lv); return x?x[1]:(LOK_NESIL_AD[lv]||lv); }
+/* SEVIYE ADI VERIDIR (bina basina): zincir seviyelerinin (kat / aks / fragment / oda) GORUNEN adi bina
+   acilirken verilir, Giris Modeli'nden degistirilir - "Kat" yerine "Kot", "Oda" yerine "Mahal" ...
+   Ad YALNIZ ETIKETTIR: dugumler seviyenin degismez ANAHTARINI tasir (l.level='kat'), program isleve
+   (kot, sartname kat kapsami, oda bilgisi ...) anahtarla bakar. Bu yuzden ad ne zaman degisirse
+   degissin hicbir kayit yeniden yazilmaz, hicbir bag kopmaz.
+   NEREDE DURUR: DB.meta.binaGiris[bina].adlar = {kat:'Kot', ...} - yalniz varsayilandan FARKLI adlar
+   yazilir; alan yoksa varsayilan ad gecerlidir (migration yok, eski binalar aynen calisir).
+   bina verilmeyen cagri (bina baglami olmayan genel metin) varsayilan adi doner.
+   KAPSAM: seviye cipleri, ekleme dugmeleri / kutulari, secim listeleri, zincir ozetleri. Cumle icinde
+   cekimli gecen sabit metinler ("bu katta", "Kat Kotu", "Oda Bilgisi"), ortak Akis sablonu (Duzenleme
+   Modu) ve Excel sutun basliklari (KAT / AKS / FRAGMENT - Toplu Kurulum bunlari adiyla okur)
+   varsayilan kelimeyle kalir.
+   GUVENLIK: ad okunurken HTML'i bozabilecek karakterlerden arindirilir - etiket bazi yerlerde esc()
+   olmadan yaziliyor; ayar baska bir yoldan bozuk yazilsa da sayfa kirilmaz. */
+const LOK_AD_MAX=24, LOK_AD_YASAK=/[<>&"'`\\]/g;
+function lokVarsayilanAd(lv){ const x=LOK_LEVELS.find(l=>l[0]===lv); return x?x[1]:(LOK_NESIL_AD[lv]||lv); }
+function lokSeviyeAdlari(bina){ const a=typeof bina==='string'&&bina!==''?binaGiris(bina).adlar:null; return a&&typeof a==='object'?a:null; }
+function lokLevelLabel(lv,bina){
+  if(lv==='katdisi') return 'Oluşum';
+  const a=lokSeviyeAdlari(bina), o=a&&a[lv]!=null?String(a[lv]).replace(LOK_AD_YASAK,'').replace(/\s+/g,' ').trim().slice(0,LOK_AD_MAX):'';
+  return o||lokVarsayilanAd(lv);
+}
+// Bina Ekle / Giris Modeli: seviye adi kutulari (bos kutu = varsayilan ad)
+function lokAdlariFormHtml(sinif,bina){
+  const a=lokSeviyeAdlari(bina)||{};
+  return `<div style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
+    <p style="font-size:11px;color:var(--dim);font-family:var(--mono);margin-bottom:8px">Seviye adları (opsiyonel): bu binada seviyelerin ekranda nasıl adlandırılacağı - boş bırakılan varsayılan adıyla kalır. Ad yalnız etikettir: sonradan değiştirmek kayıtlara dokunmaz, bağları koparmaz.</p>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">${LOK_LEVELS.map(([v,l])=>`<div><label style="text-transform:none">${esc(l)}</label><input class="${sinif}" data-lv="${v}" maxlength="${LOK_AD_MAX}" value="${esc(a[v]!=null?String(a[v]):'')}" placeholder="${esc(l)}"></div>`).join('')}</div>
+  </div>`;
+}
+// formdaki ad kutularini okur: {adlar} (yalniz varsayilandan farkli olanlar) | {hata}
+function lokAdlariOku(sinif){
+  const adlar={}, gorulen=new Set();
+  for(const [lv,vars] of LOK_LEVELS){
+    const el=document.querySelector('.'+sinif+'[data-lv="'+lv+'"]');
+    const v=el?String(el.value||'').replace(/\s+/g,' ').trim():'';
+    if(v.replace(LOK_AD_YASAK,'')!==v) return {hata:'Seviye adında şu karakterler kullanılamaz: < > & " \' ` \\'};
+    if(v.length>LOK_AD_MAX) return {hata:'Seviye adı en fazla '+LOK_AD_MAX+' karakter olabilir'};
+    const ad=v||vars, k=norm(ad);
+    if(k===norm('Oluşum')) return {hata:'Bu ad kat dışı kümeler için ayrılmıştır, başka bir ad verin: '+ad};
+    if(gorulen.has(k)) return {hata:'İki seviyeye aynı ad verilemez: '+ad};
+    gorulen.add(k);
+    if(v&&v!==vars) adlar[lv]=v;
+  }
+  return {adlar};
+}
 // bir dugumun altina eklenebilecek seviyeler: zincirdeki bir sonraki seviye; o seviye
 // opsiyonel ise (aks) bir sonraki zorunlu seviye de dogrudan eklenebilir (aks atlanir).
 // Zincirin ucu (oda) ve nesil yapragi bir sonraki neslin govdesini, govde / dal ise dal ya da
@@ -33181,7 +33235,7 @@ function sartOdaPanelHtml(){
     (DB.rapor.entries||[]).forEach(e=>{ if(e.lokId&&ids.has(e.lokId)&&specIds.has(e.specId)) mm+=Number(e.miktar)||0; });
     const tp=tt>0?Math.min(100,gg/tt*100):0, mp=tt>0?Math.min(100,mm/tt*100):0;
     return `<div class="oda-row">
-      <span class="cat-tag" style="background:var(--blue)18;color:var(--blue);flex-shrink:0;font-size:9px">${lokLevelLabel(l.level).toUpperCase()}</span>
+      <span class="cat-tag" style="background:var(--blue)18;color:var(--blue);flex-shrink:0;font-size:9px">${esc(lokLevelLabel(l.level,l.bina).toUpperCase())}</span>
       <div class="oda-row-path"><b>${esc(lokPath(id))}</b>
         <div class="oda-row-meta">${cnt?`${cnt} kalemde metraj · toplam ${fmtNum(tt)}`:'henüz metraj girilmedi'}</div></div>
       <div class="oda-row-bars">
@@ -33231,13 +33285,13 @@ function soRender(){
     const kids=parentIsNew?[]:lokChildren(_SO.bina,parentId).filter(l=>l.level===lv);
     const opts=kids.map(l=>{ const dis=last&&attached.has(l.id);
       return `<option value="${l.id}" ${s.id===l.id?'selected':''} ${dis?'disabled':''}>${esc(l.name)}${dis?' (bu şartnamede ekli)':''}</option>`; }).join('');
-    html+=`<div class="frow"><label>${lokLevelLabel(lv)} ${last?'*':LOK_ATLANABILIR.has(lv)?'<span style="font-weight:400;color:var(--mute)">(opsiyonel)</span>':''}</label>
+    html+=`<div class="frow"><label>${lokLevelLabel(lv,_SO.bina)} ${last?'*':LOK_ATLANABILIR.has(lv)?'<span style="font-weight:400;color:var(--mute)">(opsiyonel)</span>':''}</label>
       <select onchange="soPick(${i},this.value)" ${i>0&&!_SO.sel[i-1].id?'disabled':''}>
-        <option value="">- ${lokLevelLabel(lv).toLocaleLowerCase('tr')} seçin -</option>${opts}
-        ${LOK_ATLANABILIR.has(lv)&&!last?`<option value="__skip" ${s.id==='__skip'?'selected':''}>(atla - bu dalda ${lokLevelLabel(lv).toLocaleLowerCase('tr')} yok)</option>`:''}
-        <option value="__new" ${s.id==='__new'?'selected':''}>+ Yeni ${lokLevelLabel(lv).toLocaleLowerCase('tr')} yaz...</option>
+        <option value="">- ${lokLevelLabel(lv,_SO.bina).toLocaleLowerCase('tr')} seçin -</option>${opts}
+        ${LOK_ATLANABILIR.has(lv)&&!last?`<option value="__skip" ${s.id==='__skip'?'selected':''}>(atla - bu dalda ${lokLevelLabel(lv,_SO.bina).toLocaleLowerCase('tr')} yok)</option>`:''}
+        <option value="__new" ${s.id==='__new'?'selected':''}>+ Yeni ${lokLevelLabel(lv,_SO.bina).toLocaleLowerCase('tr')} yaz...</option>
       </select>
-      ${s.id==='__new'?`<input id="so_new_${i}" style="margin-top:7px" placeholder="${lokLevelLabel(lv)} adı (örn. ${lv==='oda'?'Oda 203':lv==='fragment'?'F-03':lv==='aks'?'A-B Aksi':'Kat 2'})" value="${esc(s.newName)}" oninput="_SO.sel[${i}].newName=this.value">`:''}
+      ${s.id==='__new'?`<input id="so_new_${i}" style="margin-top:7px" placeholder="${lokLevelLabel(lv,_SO.bina)} adı (örn. ${lv==='oda'?'Oda 203':lv==='fragment'?'F-03':lv==='aks'?'A-B Aksi':'Kat 2'})" value="${esc(s.newName)}" oninput="_SO.sel[${i}].newName=this.value">`:''}
     </div>`;
     if(s.id!=='__skip'){ // atlanan opsiyonel seviye ust dugumu degistirmez (fragment dogrudan katin altinda aranir/olusur)
       parentIsNew=parentIsNew||s.id==='__new';
@@ -33258,7 +33312,7 @@ async function soSave(){
     if(s.id&&s.id!=='__new') node=getLok(s.id);
     else if(s.id==='__new'){
       const name=(s.newName||'').trim();
-      if(!name){ toast(lokLevelLabel(lv)+' adı boş olamaz','err'); return; }
+      if(!name){ toast(lokLevelLabel(lv,_SO.bina)+' adı boş olamaz','err'); return; }
       // ayni ad ayni ust birimde zaten varsa yenisini olusturma - mevcut dugumu kullan
       node=lokChildren(_SO.bina,parentId).find(l=>l.level===lv&&norm(l.name)===norm(name));
       if(!node){
@@ -33266,11 +33320,11 @@ async function soSave(){
         await sbInsertProjeLokasyon(node); DB.proje.lokasyonlar.push(node);
       }
     }
-    if(!node){ toast(lokLevelLabel(lv)+' seçin veya adını yazın','err'); return; }
+    if(!node){ toast(lokLevelLabel(lv,_SO.bina)+' seçin veya adını yazın','err'); return; }
     parentId=node.id;
   }
   const lokId=parentId;
-  const lastLabel=lokLevelLabel(_SO.levels[_SO.levels.length-1]);
+  const lastLabel=lokLevelLabel(_SO.levels[_SO.levels.length-1],_SO.bina);
   if(sartOdaLokIds(sr).includes(lokId)){ toast(`Bu ${lastLabel.toLocaleLowerCase('tr')} zaten bu şartnameye ekli - aynı ${lastLabel.toLocaleLowerCase('tr')} ikinci kez eklenemez`,'err'); return; }
   sr.odalar=[...(sr.odalar||[]),lokId];
   await sbUpdateProjeSartname(sr.id,{...sr});
@@ -33368,7 +33422,7 @@ function renderOdaMetrajPage(){
       <button onclick="closeOdaMetrajPage()">${esc(f.code)}</button> ${icoChevron()}
       <b>Oda Metrajı</b>
     </div>
-    <div class="page-head"><h1>Oda Metrajı</h1><p class="page-sub">${esc(sr.code)} · <span style="color:var(--blue)">${esc(lokPath(lokId))}</span>${l?` <span class="cat-tag" style="background:var(--blue)18;color:var(--blue);font-size:9px">${esc(lokLevelLabel(l.level).toUpperCase())}</span>`:''}</p></div>
+    <div class="page-head"><h1>Oda Metrajı</h1><p class="page-sub">${esc(sr.code)} · <span style="color:var(--blue)">${esc(lokPath(lokId))}</span>${l?` <span class="cat-tag" style="background:var(--blue)18;color:var(--blue);font-size:9px">${esc(lokLevelLabel(l.level,l.bina).toUpperCase())}</span>`:''}</p></div>
     <div class="kata-intro">Bu odadaki metrajları girin. Boş veya 0 bırakılan kalemde bu oda için metraj tutulmaz. Dağılımı olan kalemin <b>toplam hedefi tüm odaların toplamına</b> eşitlenir; (*) işaretli değer dağılımsız genel hedeftir.</div>
     <div class="matd-stats" style="grid-template-columns:repeat(4,1fr);margin:12px 0 14px">
       <div><b>${specs.length}</b><span>kalem</span></div>

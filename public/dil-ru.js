@@ -8422,5 +8422,10 @@ window.DIL_RU={
   "kutuda hata verir, üzerine yazmaz. İstisna":"выдаёт ошибку в карточке и не перезаписывается. Исключение",
   "Excel'den yüklenen dosyadır":"файл, загруженный из Excel",
   "için kutu açılmadı - burada bu satırların":"- карточки не открывались; здесь показаны изменения",
-  "değişiklikleri, öteki künye değişiklikleri (ad, not, etiket, fotoğraf...) aşağıda ayrıca listelenir":"этих строк, остальные изменения карточек (наименование, примечание, метки, фото...) перечислены ниже отдельно"
+  "değişiklikleri, öteki künye değişiklikleri (ad, not, etiket, fotoğraf...) aşağıda ayrıca listelenir":"этих строк, остальные изменения карточек (наименование, примечание, метки, фото...) перечислены ниже отдельно",
+  "Seviye adları (opsiyonel): bu binada seviyelerin ekranda nasıl adlandırılacağı - boş bırakılan varsayılan adıyla kalır. Ad yalnız etikettir: sonradan değiştirmek kayıtlara dokunmaz, bağları koparmaz":"Названия уровней (необязательно): как уровни будут называться на экране в этом здании — пустое поле остаётся с названием по умолчанию. Название — только подпись: его изменение позже не затрагивает записи и не разрывает связи",
+  "Seviye adında şu karakterler kullanılamaz":"В названии уровня нельзя использовать символы",
+  "Seviye adı en fazla # karakter olabilir":"Название уровня — не более # символов",
+  "Bu ad kat dışı kümeler için ayrılmıştır, başka bir ad verin":"Это название зарезервировано для внеэтажных групп, укажите другое",
+  "İki seviyeye aynı ad verilemez":"Двум уровням нельзя дать одинаковое название"
 };
