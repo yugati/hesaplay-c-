@@ -8427,5 +8427,22 @@ window.DIL_RU={
   "Seviye adında şu karakterler kullanılamaz":"В названии уровня нельзя использовать символы",
   "Seviye adı en fazla # karakter olabilir":"Название уровня — не более # символов",
   "Bu ad kat dışı kümeler için ayrılmıştır, başka bir ad verin":"Это название зарезервировано для внеэтажных групп, укажите другое",
-  "İki seviyeye aynı ad verilemez":"Двум уровням нельзя дать одинаковое название"
+  "İki seviyeye aynı ad verilemez":"Двум уровням нельзя дать одинаковое название",
+  "Oda altı seviyeleri":"Уровни внутри помещения",
+  "Odanın altındaki seviyelerin adı, sırayla ve virgülle. Yazılmayan seviyenin adı o seviyeye ilk düğüm eklenirken sorulur":"Названия уровней внутри помещения — по порядку, через запятую. Название неуказанного уровня запрашивается при добавлении первого узла на этот уровень",
+  "örn. Oda İçi, Yüzey, Parça":"напр. Внутри помещения, Поверхность, Элемент",
+  "Odaların altına eklenen alt seviye düğümleri":"Узлы нижних уровней, добавленные внутри помещений",
+  "ODA ALTI":"ВНУТРИ ПОМЕЩЕНИЯ",
+  "Oda Altı":"Внутри помещения",
+  "Oda altı düğümü":"Узел внутри помещения",
+  "Seviye":"Уровень",
+  "Altındaki seviye":"Уровень ниже",
+  "Seviyenin adı ilk düğüm eklenirken sorulur; sonradan Giriş Modeli'nden değiştirilir. Ad yalnız etikettir, kayıtlara dokunmaz":"Название уровня запрашивается при добавлении первого узла; позже его можно изменить в «Модели ввода». Название — только подпись, записи не затрагиваются",
+  "Alt Ağaca Odaklan":"Перейти к поддереву",
+  "Alt Ağacı Göster":"Показать поддерево",
+  "Alt Ağacı Gizle":"Скрыть поддерево",
+  "Sonraki Nesiller":"Следующие поколения",
+  "Her neslin yaprakları bir sonraki neslin köküdür. Alt nesil aynı hücre şablonlarını kullanır, Boy oranında küçülür - ağaç sınırsız derinleşir. Oda altına eklenen seviyeler #. nesilde çizilir":"Листья каждого поколения — корни следующего. Следующее поколение использует те же шаблоны ячеек и уменьшается в доле «Размер» — дерево углубляется без ограничений. Уровни внутри помещения рисуются в #-м поколении",
+  "Şablonlar tüm nesillerde geçerlidir: alt nesil hücreleri aynı şekli ve ölçüyü neslin Boy oranında taşır":"Шаблоны действуют во всех поколениях: ячейки следующих поколений имеют ту же форму и размер в доле «Размер» своего поколения",
+  "Oda altı: odanın panelinden alt seviye ekleyin - seviyenin adı ilk açılışta sorulur, Giriş Modeli'nden değiştirilir; oda altı küçük Boy'da çizilir (Düzenleme Modu > Nesiller":"Внутри помещения: добавляйте нижний уровень из панели помещения — название уровня запрашивается при первом открытии и меняется в «Модели ввода»; уровни внутри помещения рисуются в меньшем размере (Режим редактирования > Поколения"
 };
