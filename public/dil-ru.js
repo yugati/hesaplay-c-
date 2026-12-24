@@ -8566,5 +8566,18 @@ window.DIL_RU={
   "Bu oluşumun altına alınabilecek düğüm yok":"Нет узлов, которые можно поместить в это образование",
   "Oluşum kopyalanamaz - altındaki katlar da çoğalırdı. Yeni bir oluşum açıp düğümleri taşıyın":"Образование нельзя копировать — вложенные этажи тоже были бы продублированы. Создайте новое образование и переместите узлы",
   "# düğümün yeri güncellendi":"Обновлено место узлов: #",
-  "örn. İç Kısım, Dış Kısım":"напр. Внутренняя часть, Наружная часть"
+  "örn. İç Kısım, Dış Kısım":"напр. Внутренняя часть, Наружная часть",
+  "Aktarım Raporu":"Отчёт о переносе",
+  "Aktarım Raporu —":"Отчёт о переносе —",
+  "Salt okunur: hiçbir kayıt değişmez":"Только чтение: записи не изменяются",
+  "Hazır listeye bağlı kayıtların dökümü - salt okunur":"Сводка записей, связанных с готовым списком, — только чтение",
+  "Hazır listedeki her oluşuma doğrudan bağlı kayıtlar (alt oluşumlar kendi satırında sayılır)":"Записи, напрямую связанные с каждым образованием готового списка (дочерние образования считаются в своей строке)",
+  ": kayıt oluşumun sabit kimliğini taşır":": запись содержит постоянный идентификатор образования",
+  ": kayıtta yalnız kat alanına yazılmış ad vardır":": в записи есть только название, вписанное в поле этажа",
+  "Montaj (kimlik)":"Монтаж (идентификатор)",
+  "Montaj (etiket)":"Монтаж (метка)",
+  "Kalem yeri":"Место позиции",
+  "Toplam bağ":"Всего связей",
+  "listede olmayan (silinmiş) oluşuma bağ":"связей с отсутствующим в списке (удалённым) образованием",
+  "Raporu Kopyala":"Копировать отчёт"
 };

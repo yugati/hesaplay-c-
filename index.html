@@ -9040,6 +9040,49 @@ async function olusumSifirla(bina){
   const m={...(DB.meta.binaOlusum||{})}; delete m[bina]; DB.meta.binaOlusum=m; await sbSetSetting('binaOlusum',m);
   logAction('define','Oluşumlar varsayılana döndürüldü: '+bina); toast('Varsayılana dönüldü'); return true;
 }
+/* AKTARIM RAPORU - SALT OKUNUR, hicbir sey degistirmez. Hazir listedeki (Bina Geneli > Dış Cephe > yonler ...)
+   her ogeye DOGRUDAN bagli kayitlari turune gore sayar (alt ogeler ayri satirda; ust kume toplami yok).
+   Baglar iki turludur: SABIT KIMLIK ('@dis_k:BINA' - lokId) ve YALNIZ ETIKET (kat alaninda "Dış Cephe / Kuzey"
+   yazisi). Kayitlar kullanicinin kendi dallarina aktarilmadan once neyin, nereden tasinacagi buradan okunur. */
+function olusumAktarimRapor(bina){
+  const oz=olusumSirali(bina), r=new Map(oz.map(x=>[x.id,{id:x.id,yol:x.yol,ad:x.ad,derin:x.derin,montajId:0,montajEtiket:0,alim:0,metraj:0,yer:0,katAta:0,siparis:0}]));
+  let tanimsiz=0;   // bu binaya ait ama listede olmayan (silinmis) oluşum kimligi tasiyan baglar
+  const tur=id=>{ const c=ozelYerCoz(id); if(!c||c.bina!==bina) return ''; if(!r.has(c.tur)){ tanimsiz++; return ''; } return c.tur; };
+  rEntries().forEach(e=>{ if(e.bina!==bina) return;
+    const t=tur(e.lokId); if(t){ r.get(t).montajId++; return; }
+    const k=e.kat?ozelYerTur(e.kat,bina):''; if(k&&r.has(k)) r.get(k).montajEtiket++; });
+  (DB.proje.items||[]).forEach(i=>{ if(i.is_deleted||i.bina!==bina) return;
+    new Set([tur(i.lokId),...ozelPaylari(i).map(p=>tur(p.lokId))].filter(Boolean)).forEach(t=>{ r.get(t).alim++; }); });
+  (DB.proje.specs||[]).forEach(sp=>{ if(sp.is_deleted||sp.bina!==bina) return;
+    (sp.lokTargets||[]).forEach(t=>{ const x=tur(t&&t.lokId); if(x) r.get(x).metraj++; });
+    (Array.isArray(sp.yerIds)?sp.yerIds:[]).forEach(id=>{ const x=tur(id); if(x) r.get(x).yer++; });
+    const k=sp.kat?ozelYerTur(sp.kat,bina):''; if(k&&r.has(k)) r.get(k).katAta++; });
+  (DB.proje.orders||[]).forEach(o=>{ if(o.is_deleted||o.bina!==bina) return;
+    (o.lines||[]).forEach(ln=>{ new Set([tur(ln.lokId),...ozelPaylari(ln).map(p=>tur(p.lokId))].filter(Boolean)).forEach(t=>{ r.get(t).siparis++; }); }); });
+  const satirlar=[...r.values()]; satirlar.forEach(x=>{ x.toplam=x.montajId+x.montajEtiket+x.alim+x.metraj+x.yer+x.katAta+x.siparis; });
+  return {satirlar,tanimsiz,toplam:satirlar.reduce((a,x)=>a+x.toplam,0)};
+}
+const OLU_RAPOR_SUTUN=[['montajId','Montaj (kimlik)'],['montajEtiket','Montaj (etiket)'],['alim','Alım'],['metraj','Metraj'],['yer','Kalem yeri'],['katAta','Kat Ata'],['siparis','Sipariş satırı']];
+function olusumAktarimMetin(bina,rp){
+  return ['Aktarım Raporu - '+bina,['Oluşum',...OLU_RAPOR_SUTUN.map(c=>c[1]),'Toplam'].join('\t'),
+    ...rp.satirlar.map(x=>[x.yol,...OLU_RAPOR_SUTUN.map(c=>x[c[0]]),x.toplam].join('\t')),
+    'Toplam bağ: '+rp.toplam+(rp.tanimsiz?' · listede olmayan oluşuma bağ: '+rp.tanimsiz:'')];
+}
+function openOlusumAktarimRapor(bina){
+  document.querySelectorAll('.olur-bg').forEach(m=>m.remove());
+  const rp=olusumAktarimRapor(bina), h=v=>v?`<b>${v}</b>`:'<span style="color:var(--dim)">0</span>';
+  const html=`<div class="modal-bg olur-bg" onclick="if(event.target===this)this.remove()"><div class="modal" style="max-width:920px"><div class="modal-head"><div><h3>Aktarım Raporu — ${esc(bina)}</h3><div class="t-meta" style="margin-top:2px">Salt okunur: hiçbir kayıt değişmez</div></div><button class="mini-btn" onclick="this.closest('.olur-bg').remove()">x</button></div>
+    <div class="modal-body">
+      <p class="t-meta" style="margin-bottom:12px;line-height:1.55">Hazır listedeki her oluşuma doğrudan bağlı kayıtlar (alt oluşumlar kendi satırında sayılır). <b>Kimlik</b>: kayıt oluşumun sabit kimliğini taşır. <b>Etiket</b> ve <b>Kat Ata</b>: kayıtta yalnız kat alanına yazılmış ad vardır.</p>
+      <div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">
+        <thead><tr><th style="text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)">Oluşum</th>${OLU_RAPOR_SUTUN.map(c=>`<th style="text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap">${c[1]}</th>`).join('')}<th style="text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)">Toplam</th></tr></thead>
+        <tbody>${rp.satirlar.map(x=>`<tr><td style="padding:6px 8px;border-bottom:1px solid var(--line);padding-left:${8+x.derin*16}px">${esc(x.ad)}</td>${OLU_RAPOR_SUTUN.map(c=>`<td style="text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);font-family:var(--mono)">${h(x[c[0]])}</td>`).join('')}<td style="text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);font-family:var(--mono)">${h(x.toplam)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <p class="t-meta" style="margin-top:12px;line-height:1.55">Toplam bağ: <b>${rp.toplam}</b>${rp.tanimsiz?` · listede olmayan (silinmiş) oluşuma bağ: <b>${rp.tanimsiz}</b>`:''}</p>
+    </div>
+    <div class="modal-foot"><span style="margin-right:auto">${copyAllBtn(olusumAktarimMetin(bina,rp),'aktarım raporu','Raporu Kopyala')}</span><button class="btn btn-add" onclick="this.closest('.olur-bg').remove()">Kapat</button></div></div></div>`;
+  document.body.insertAdjacentHTML('beforeend',html);
+}
 /* ----- OLUSUM AYAR PENCERESI (Binalar > bina paneli > Oluşum Ayarları) ----- */
 let _OLU_AYAR=null;
 function openOlusumAyar(bina){
@@ -9067,7 +9110,7 @@ function olusumAyarCiz(){
       ${satirlar}
       <p class="t-meta" style="margin-top:10px;line-height:1.5">Ad değişince kalemlerdeki ve saha kayıtlarındaki etiket de güncellenir. Kayıt bağlı oluşum silinemez.</p>
     </div>
-    <div class="modal-foot"><button class="btn btn-ghost" style="margin-right:auto" onclick="olusumAyarSifirla('${b}')">Varsayılana Dön</button><button class="btn btn-add" onclick="olusumAyarKapat()">Tamam</button></div>`;
+    <div class="modal-foot"><button class="btn btn-ghost" onclick="olusumAyarSifirla('${b}')">Varsayılana Dön</button><button class="btn btn-ghost" style="margin-right:auto" title="Hazır listeye bağlı kayıtların dökümü - salt okunur" onclick="openOlusumAktarimRapor('${b}')">Aktarım Raporu</button><button class="btn btn-add" onclick="olusumAyarKapat()">Tamam</button></div>`;
 }
 async function olusumAyarAlt(bina,id){ const v=prompt('Yeni oluşum adı ('+(ozelYerAd(id,bina)||'')+' altına) - virgülle birden fazla yazılabilir:'); if(!v) return; if(await olusumEkle(bina,id,v)) olusumAyarCiz(); }
 async function olusumAyarAd(bina,id){ const v=prompt('Yeni ad:',(olusumSirali(bina).find(x=>x.id===id)||{}).ad||''); if(v==null) return; if(await olusumAdDegis(bina,id,v)) olusumAyarCiz(); }
@@ -9085,7 +9128,7 @@ function binaKatIlerleme(bina,katSayisi){
     let dagitilan=0;
     (sp.lokTargets||[]).forEach(t=>{
       // Dış Cephe / Bina Geneli payi katlara girmez ve kalan hedef olarak katlara esit de yayilmaz
-      if(ozelYerCoz(t.lokId)){ dagitilan+=Number(t.target)||0; return; }
+      if(ozelYerCoz(t.lokId)||lokUstMuId(t.lokId)){ dagitilan+=Number(t.target)||0; return; }   // ust olusuma (kullanicinin dali) yazilan pay da kat disidir
       const kat=lokKatOf(t.lokId); const kn=kat?parseKatNo(kat.name):null;
       const f=(kn!=null)?floorByNo[kn]:null;
       if(f){ const q=Number(t.target)||0; f.target+=q; dagitilan+=q; }
@@ -9093,7 +9136,7 @@ function binaKatIlerleme(bina,katSayisi){
     const kalanHedef=Math.max(0,(Number(sp.target)||0)-dagitilan);
     if(kalanHedef>0){ const pay=kalanHedef/katSayisi; floors.forEach(f=>f.target+=pay); }
     (DB.rapor.entries||[]).filter(e=>!e.is_deleted && e.specId===sp.id).forEach(e=>{
-      if(ozelYerTurOf(e)) return;   // oluşum (Dış Cephe / Bina Geneli ...) katlara girmez, "eslesmedi" da sayilmaz
+      if(ozelYerTurOf(e)||(parseKatNo(e.kat)==null&&lokUstMuId(e.lokId))) return;   // oluşum (Dış Cephe / Bina Geneli ..., kullanicinin ust olusumu) katlara girmez, "eslesmedi" da sayilmaz
       // kat once acik yazilan degerden, o yoksa secili lokasyonun KAT atasindan cozulur
       let kn=parseKatNo(e.kat);
       if(kn==null&&e.lokId){ const k=lokKatOf(e.lokId); kn=k?parseKatNo(k.name):null; }
@@ -30938,6 +30981,7 @@ function katpKey(lbl,bina){
 function katpLabel(key,ad){
   if(key==='__none') return 'Kat bilgisi girilmemiş';
   if(key.charAt(0)==='x') return ad||ozelYerAd(key.slice(2));
+  if(key.charAt(0)==='u') return ad||'Oluşum';   // kullanicinin ust olusumu (agacta dugum)
   if(key.charAt(0)==='n') return key.slice(2)+'. Kat';
   return ad?String(ad):'Kot '+key.slice(2);
 }
@@ -30953,7 +30997,7 @@ function katpNodeKey(kn){
 // siralama: yukaridan asagiya (yuksek kat/kot ustte); kat numarasi kotla karismasin diye n: oncelikli
 function katpSira(key,xSira){
   if(key==='__none') return -1e12;
-  if(key.charAt(0)==='x'){ const i=xSira&&xSira.has(key.slice(2))?xSira.get(key.slice(2)):99; return -2e11-i*1e8; }   // katlarin ve CATI'nin altinda, "bilgi girilmemis"in ustunde, oluşum hiyerarsisi sirasiyla
+  if(key.charAt(0)==='x'||key.charAt(0)==='u'){ const i=xSira&&xSira.has(key.slice(2))?xSira.get(key.slice(2)):99; return -2e11-i*1e8; }   // katlarin ve CATI'nin altinda, "bilgi girilmemis"in ustunde, oluşum hiyerarsisi sirasiyla
   const v=parseFloat(key.slice(2).replace('+','')); const n=isNaN(v)?-1e11:v;
   return key.charAt(0)==='n' ? n*100000 : n;
 }
@@ -30998,7 +31042,9 @@ function katpData(bina){
   rEntries().filter(e=>e.bina===bina).forEach(e=>{
     // kayit acikca Dış Cephe / Bina Geneli'ne girildiyse kalemin kati yerine O sayilir (kalemin kati bos olsa da)
     const oyt=ozelYerTurOf(e);
-    const key=oyt?'x:'+oyt:((e.specId&&specKat[e.specId])||katpKey(e.kat,bina));
+    // kayit kullanicinin UST OLUSUMUNA (agactaki dal) girildiyse ve kati yazilmadiysa o olusumun satirina duser
+    const ustId=!oyt&&parseKatNo(e.kat)==null&&lokUstMuId(e.lokId)?e.lokId:'';
+    const key=oyt?'x:'+oyt:ustId?'u:'+ustId:((e.specId&&specKat[e.specId])||katpKey(e.kat,bina));
     if(!key) return;
     if(!kats[key]){ if(q) return; K(key); }
     const k=kats[key]; if(!k.raps[e.tarih])k.raps[e.tarih]=[]; k.raps[e.tarih].push(e);
@@ -31007,6 +31053,8 @@ function katpData(bina){
      (katlar, cati, dis cephe, kat bilgisi girilmemisler). Kendi kalem/rapor listesi ve oranlari birlestirilmis
      kopyadan gelir; kat satirlari etkilenmez. */
   const oz=olusumSirali(bina), xSira=new Map(oz.map((y,i)=>[y.id,i]));
+  // ust olusum satirlari: ad = agactaki tam yol; hazir listenin altinda, agac sirasiyla
+  { let ui=0; lokFlat(bina).forEach(f=>{ if(f.lok.level!=='ust') return; const k=kats['u:'+f.lok.id]; ui++; if(!k) return; k.ad=lokTamYol(f.lok.id); xSira.set(f.lok.id,oz.length+ui); }); }
   const ham=new Map(Object.keys(kats).map(k=>[k,{specs:kats[k].specs.slice(),raps:Object.fromEntries(Object.keys(kats[k].raps).map(t=>[t,kats[k].raps[t].slice()]))}]));
   const pay=new Map(); const payOf=sp=>{ let p=pay.get(sp.id); if(!p){ p={t:Number(sp.target)||0,a:specProgress(sp).got,m:specMontajProgress(sp).installed}; pay.set(sp.id,p); } return p; };
   oz.forEach(y=>{
@@ -33295,6 +33343,9 @@ function binaSerbest(bina){
    AD: zincirin ilk seviyesi (kat) BINA GENELINDE tekildir - katlar farkli olusumlarin altinda olsa da ayni
    adli iki kat acilmaz (kat numarasi eslesmesi bina genelindedir; bkz. lokAdKardesleri). */
 const LOK_UST='ust';
+// id bir ust olusum dugumu mu? Buraya baglanan kayit KAT DISI sayilir (hazir listedeki "Dış Cephe" gibi):
+// kat ilerlemesinde katlara yazilmaz / "eslesmedi" sayilmaz, Kat Paneli'nde kendi satirini acar
+function lokUstMuId(id){ if(typeof id!=='string'||!id||id.charCodeAt(0)===64) return false; const l=getLok(id); return !!l&&l.level===LOK_UST; }
 // l'nin ustundeki (kendisi dahil) kesintisiz ust olusum sayisi: kokteki olusum 1
 function lokUstDerinlik(l){ let d=0,n=l,g=0; while(n&&n.level===LOK_UST&&g++<500){ d++; n=n.parentId?getLok(n.parentId):null; } return d; }
 // bir olusumun altina (ya da koke) tasinabilen dugum: ust olusum ya da zincirin ilk seviyesi - yalniz sabit seviyeli binada
