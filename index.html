@@ -4091,7 +4091,7 @@ td.dup-hl{background:#f0a02016;box-shadow:inset 0 0 0 1px #f0a02045;color:var(--
 .gy-sec{display:none}
 .gy-sec-k{position:relative;min-width:0}
 @media (hover:hover) and (pointer:fine){
-  .gy-ust .frow .gy-yerli,.iht-ust .frow .gy-sec-k>.gy-yerli,.oz-fb .gy-sec-k>.gy-yerli{position:absolute;left:0;bottom:0;width:1px;min-width:0;height:1px;padding:0;border:0;visibility:hidden;pointer-events:none}
+  .gy-ust .frow .gy-yerli,.iht-ust .frow .gy-sec-k>.gy-yerli,.oz-fb .gy-sec-k>.gy-yerli,.oz-form .gy-sec-k>.gy-yerli{position:absolute;left:0;bottom:0;width:1px;min-width:0;height:1px;padding:0;border:0;visibility:hidden;pointer-events:none}
   .gy-sec{display:flex}
 }
 .gy-sec{width:100%;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);color:var(--ink);padding:8px 11px;border-radius:9px;
@@ -4113,6 +4113,9 @@ td.dup-hl{background:#f0a02016;box-shadow:inset 0 0 0 1px #f0a02045;color:var(--
 .oz-fb .gy-sec em{display:none}
 .oz-fb .ord-f-dates .gy-sec-k{flex:1}
 .oz-fb .ord-f-dates .gy-sec{gap:5px}
+/* form kartinda (.oz-form: Siparis Ekle) ayni dugme, formun diger kutulariyla ayni boy */
+.oz-form .gy-sec{font-family:inherit;font-size:14px;font-weight:500;letter-spacing:0;padding:10px 12px}
+.oz-form .gy-sec em{font-size:11.5px}
 .def-mv-bar .gy-sec-k{min-width:220px}
 .def-mv-bar .gy-sec{padding:6px 9px;border-radius:7px}
 .gy-pop{position:fixed;z-index:400;background:var(--panel2);border:1px solid var(--dim);border-radius:12px;padding:5px;box-shadow:0 14px 36px rgba(0,0,0,.5);font-family:var(--mono);outline:none;max-width:calc(100vw - 16px)}
@@ -13277,12 +13280,27 @@ function ozSec(id,yerli,tkv){
    ayni sirdaki dugmeye doner (bkz. ozSecSonra). */
 function ozSecKur(kok){
   if(!kok) return; let n=0;
-  kok.querySelectorAll('.oz-fb select:not(.gy-yerli)').forEach((sel,i)=>{
+  kok.querySelectorAll('.oz-fb select:not(.gy-yerli),.oz-form select:not(.gy-yerli):not([multiple])').forEach((sel,i)=>{
     const k=document.createElement('div'); k.className='gy-sec-k';
     sel.parentNode.insertBefore(k,sel); sel.classList.add('gy-yerli'); k.appendChild(sel);
     k.insertAdjacentHTML('beforeend',ozSec('ozs_'+n++,'').replace(/^<div class="gy-sec-k">|<\/div>$/g,''));
   });
+  /* .oz-form (ornegin Siparis Ekle bilgi karti): yerli tarih kutusu da ayni takvime kavusur.
+     Deger ve onchange yerli kutuda kalir; id'li kutuyu okuyan kod degismez. */
+  let t=0;
+  kok.querySelectorAll('.oz-form input[type=date]:not(.gy-yerli)').forEach(inp=>{
+    const k=document.createElement('div'); k.className='gy-sec-k';
+    inp.parentNode.insertBefore(k,inp); inp.classList.add('gy-yerli'); k.appendChild(inp);
+    k.insertAdjacentHTML('beforeend',ozSec('ozt_'+t++,'','ozTakvimAlan(this)').replace(/^<div class="gy-sec-k">|<\/div>$/g,''));
+  });
   ozSecEtiketle(kok);
+}
+// .oz-form tarih kutusu icin takvim: tarih zorunlu (Temizle yok), siparis girilmis gunler noktali
+function ozTakvimAlan(btn){
+  const inp=ozYerli(btn); if(!inp) return;
+  const gunler=new Set((DB.proje.orders||[]).filter(o=>o&&o.date&&!o.is_deleted).map(o=>tutISO(o.date)));
+  ozTakvim(btn,{deger:inp.value, noktali:k=>gunler.has(k), noktaAd:'sipariş olan gün',
+    sec:k=>{ if(inp.value!==k){ inp.value=k; inp.dispatchEvent(new Event('change')); } ozSecSonra(btn); }});
 }
 function ozYerli(btn){ const k=btn&&btn.closest('.gy-sec-k'); return k?k.querySelector('.gy-yerli'):null; }
 function ozSecEtiketle(kok){
@@ -17566,7 +17584,7 @@ function renderAllOrders(){
     });
     cards=`<div class="order-grid${ORDSEC?' ord-sec-mod':''}">${cards}</div>`;
   }
-  return `<div class="sel-wrap" style="max-width:1200px">
+  return `<div class="sel-wrap" style="max-width:none">
     ${ordBasHtml(tabs,'Tüm Siparişler','Tüm binalardaki sipariş ve faturalar. Aşağıdaki alanlarla çoklu filtre uygulayabilirsiniz.',
       can('order')?`<button class="ord-ekle-btn" onclick="openNewOrderPage()" title="Yeni sipariş / fatura ekle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15h6"/></svg><span>Sipariş Ekle</span></button>`:'')}
     <div class="toolbar">${searchBox('Sipariş no, bina, ürün, şirket ara...')}
@@ -17636,7 +17654,7 @@ function renderBorclar(tabs){
     });
     cards=`<div class="order-grid">${cards}</div>`;
   }
-  return `<div class="sel-wrap" style="max-width:1200px">
+  return `<div class="sel-wrap" style="max-width:none">
     ${ordBasHtml(tabs,'Borçlar','Başka firmalardan ödünç alınan malzemeler. Stok, alım, ilerleme, fatura ve mutabakat sayılarına <b>girmez</b>; aynı malzeme geri verildikçe kalan düşer, kalan 0 olunca borç kapanır.',
       can('order')?`<button class="ord-ekle-btn" onclick="openNewOrderPage('borc')" title="Ödünç alınan malzemeyi girin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15h6"/></svg><span>Borç Ekle</span></button>`:'')}
     <div class="toolbar">${searchBox('Belge no, bina, ürün, firma ara...')}
@@ -17694,7 +17712,7 @@ function renderOrderDrafts(tabs,drafts){
     });
     cards=`<div class="order-grid">${cards}</div>`;
   }
-  return `<div class="sel-wrap" style="max-width:1200px">
+  return `<div class="sel-wrap" style="max-width:none">
     ${ordBasHtml(tabs,'Tüm Siparişler','Kesinleştirilmemiş sipariş taslakları. Bir taslak stok/ilerlemeyi etkilemez; "Devam Et" ile açıp kaydettiğinizde gerçek siparişe dönüşür.')}
     ${cards}`;
 }
@@ -18630,7 +18648,7 @@ function renderTeslimatMutabakat(tabs){
     <div class="ord-f"><label>Stok Kodu</label><input id="tmutKodKutu" value="${esc(TMUT.kod)}" placeholder="kodun bir parçası..." oninput="tmutAra(this,'kod')" title="Stok kodunda bu parçayı içeren malzemeler"></div>
     ${anyF?`<div class="ord-f" style="justify-content:flex-end"><label>&nbsp;</label><button class="btn btn-ghost" style="padding:8px 14px" onclick="clearTmutF()">Filtreyi Temizle</button></div>`:''}
   </div>`;
-  const bas=`<div class="sel-wrap" style="max-width:1200px">
+  const bas=`<div class="sel-wrap" style="max-width:none">
     ${ordBasHtml(tabs,'Tüm Siparişler','<b>Malzeme Teslimat Mutabakatı</b> - seçilen firmadan seçilen tarihe kadar teslim alınan malzemeler, iadeler düşülerek ürün ve belge bazında. Mutabakat belgesi yazdırılıp firmaya imzaya gönderilebilir.')}
     ${filterbar}${TMUT.sartCoklu?tmutSartCokluHtml():''}`;
   if(ters) return bas+`<div class="fat-uyari dikkat"><h5>&#9888; Dönem başı, mutabakat tarihinden sonra</h5><p>Seçili aralıkta gün yok - tarihlerden birini düzeltin.</p></div></div>`;
@@ -49298,10 +49316,14 @@ function nordAlimAyniDegis(v){
   if(!NORD) return; NORD.alimAyni=!!v;
   if(!NORD.alimAyni&&!NORD.alimTarihi) NORD.alimTarihi=NORD.date||'';
   const k=document.getElementById('nordAlimKutu'); if(k) k.classList.toggle('hidden',NORD.alimAyni);
-  const i=document.getElementById('nord_alim'); if(i&&!NORD.alimAyni){ i.value=NORD.alimTarihi||''; i.focus(); }
+  const i=document.getElementById('nord_alim'); if(i&&!NORD.alimAyni){ i.value=NORD.alimTarihi||''; nordTarihEtiket(i);
+    const d=i.closest('.gy-sec-k')&&i.closest('.gy-sec-k').querySelector('.gy-sec');   // yerli kutu gizliyse odak takvim dugmesine
+    (d&&d.offsetParent?d:i).focus(); }
 }
+// tarih kutusu koddan degisince ustundeki takvim dugmesinin yazisi da tazelenir
+function nordTarihEtiket(i){ const k=i&&i.closest('.gy-sec-k'); if(k) ozSecEtiketle(k.parentElement); }
 // siparis tarihi degisince: tik acikken alim da onu izler (kutu gizli, ayni degeri tasir)
-function nordAlimTazele(){ if(!NORD||NORD.alimAyni===false) return; NORD.alimTarihi=''; const i=document.getElementById('nord_alim'); if(i) i.value=NORD.date||''; }
+function nordAlimTazele(){ if(!NORD||NORD.alimAyni===false) return; NORD.alimTarihi=''; const i=document.getElementById('nord_alim'); if(i){ i.value=NORD.date||''; nordTarihEtiket(i); } }
 function nordAlimISO(){ return (NORD&&NORD.alimAyni===false&&NORD.alimTarihi)?NORD.alimTarihi:((NORD&&NORD.date)||''); }
 function orderAlimTarihi(o){ return (o&&o.alimTarihi)||(o&&o.date)||0; }
 // tur:'borc' -> odunc alinan malzeme: ayni form, stok hareketi URETMEZ (bkz. borcMu)
@@ -52056,7 +52078,7 @@ function renderNewOrderPage(){
       </button>`:''}
     </div>
     <div class="nord-grid">
-      <div class="nord-info">
+      <div class="nord-info oz-form">
         <div class="nord-card">
           <div class="nord-card-title">Sipariş Bilgileri</div>
           <div class="frow"><label>Sipariş Türü</label>
