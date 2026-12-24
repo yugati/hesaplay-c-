@@ -8889,10 +8889,19 @@ const OLUSUM_VARSAYILAN=[
   {id:'dis_b',ad:'Batı',ust:'dis'},{id:'dis_kb',ad:'Kuzeybatı',ust:'dis'}];
 function _olusumNorm(s){ return norm(String(s==null?'':s)).replace(/\s*\/\s*/g,'/').replace(/\s+/g,' ').trim(); }
 // binanin ham oluşum listesi: kayitli ayar, yoksa varsayilan (ayar ilk duzenlemede yazilir)
+/* SERBEST HIYERARSI binasinda HAZIR KUME YOKTUR: bina ici de disi da (katlar, cepheler, cati, bina geneli)
+   kullanicinin agacta actigi dallardir - varsayilan "Bina Geneli > Dış Cephe > yonler" listesi gelmez.
+   Liste bos oldugu icin olusum kullanan her yer (secim kutulari, Akis tuvali, isi haritasi, Kirilim) kendiliginden
+   bos kalir. Kayitli bir liste varsa (sabit seviyeli binadan kayitlariyla gelmis) aynen gecerlidir. */
+const OLUSUM_BOS=Object.freeze([]);
+function olusumSerbestMi(bina){ return typeof bina==='string'&&bina!==''&&typeof DB!=='undefined'&&!!DB&&!!DB.meta&&typeof binaSerbest==='function'&&binaSerbest(bina); }
 function olusumHam(bina){
   const m=(typeof DB!=='undefined'&&DB&&DB.meta)?DB.meta.binaOlusum:null, l=m&&bina!=null?m[bina]:null;
-  return Array.isArray(l)&&l.length?l:OLUSUM_VARSAYILAN;
+  if(Array.isArray(l)&&l.length) return l;
+  return olusumSerbestMi(bina)?OLUSUM_BOS:OLUSUM_VARSAYILAN;
 }
+// binanin kat disi kumesi yok mu? (serbest hiyerarsi: her sey agacta)
+function olusumYok(bina){ return olusumHam(bina).length===0; }
 // ham listeyi derinlik sirasiyla duz listeye cevirir: [{id,ad,ust,derin,yol}] - yol: "Dış Cephe / Kuzey"
 function _olusumSiraKur(ham){
   const var_=new Set(ham.map(x=>x.id)), cocuk=new Map();
@@ -9032,6 +9041,7 @@ async function olusumSifirla(bina){
 let _OLU_AYAR=null;
 function openOlusumAyar(bina){
   if(!guard('define',{bina})) return;
+  if(olusumYok(bina)){ toast('Bu binada hazır küme yok - bina içini ve dışını ağaçta kendi dallarınızla kurarsınız'); return; }
   document.querySelectorAll('.olu-bg').forEach(m=>m.remove());
   _OLU_AYAR=bina;
   document.body.insertAdjacentHTML('beforeend',`<div class="modal-bg olu-bg" onclick="if(event.target===this)olusumAyarKapat()"><div class="modal" id="oluModal" style="max-width:660px"></div></div>`);
@@ -24632,6 +24642,11 @@ async function saveBinaGiris(bina){
     if(loks.length&&!confirm(loks.length+' tanımlı lokasyon silinecek. Devam edilsin mi?'))return;
     if(loks.length){ await sbDeleteProjeLokasyonlar(loks.map(l=>l.id)); DB.proje.lokasyonlar=DB.proje.lokasyonlar.filter(l=>l.bina!==bina); }
   }
+  // serbest hiyerarside hazir kume listesi gelmez (bkz. olusumHam). Bu binada kat disi kumelere (Dış Cephe ...)
+  // bagli kayit varsa liste AYAR olarak saklanir - kayitlar "silinmiş oluşum" diye gorunmesin
+  if(serbest&&!binaSerbest(bina)&&!((DB.meta.binaOlusum||{})[bina]||[]).length
+    &&olusumSirali(bina).filter(x=>!x.ust).some(x=>olusumKullanim(bina,x.id).toplam))
+    await setBinaOlusum(bina,olusumHam(bina).map(x=>({...x})));
   const yeniCfg={...binaGiris(bina),model,levels};
   if(Object.keys(adR.adlar).length) yeniCfg.adlar=adR.adlar; else delete yeniCfg.adlar;
   if(adR.altAdlar.length) yeniCfg.altAdlar=adR.altAdlar; else delete yeniCfg.altAdlar;
@@ -24675,7 +24690,7 @@ function renderLokTree(bina){
         <span class="cat-tag" style="background:var(--amber)22;color:var(--amber);font-size:9px;flex-shrink:0">${esc(lokSeviyeAd(l).toLocaleUpperCase('tr'))}</span>
         <b style="flex:1;font-size:13px">${esc(l.ad)}</b></div>`));
   w.innerHTML=(rows.join('')||`<div class="empty" style="padding:20px"><p>Henüz lokasyon tanımlanmadı</p><span style="font-size:12px">Aşağıdaki butonla ilk ${esc(lokLevelLabel(levels[0],bina))} kaydını ekleyin</span></div>`)
-    +`<button class="add-line" onclick="lokAdd('${esc(bina)}',null,'${levels[0]}')">+ ${esc(lokLevelLabel(levels[0],bina))} Ekle</button><button class="add-line" onclick="openOlusumAyar('${esc(bina)}')">Oluşum Ayarları</button>`;
+    +`<button class="add-line" onclick="lokAdd('${esc(bina)}',null,'${levels[0]}')">+ ${esc(lokLevelLabel(levels[0],bina))} Ekle</button>${olusumYok(bina)?'':`<button class="add-line" onclick="openOlusumAyar('${esc(bina)}')">Oluşum Ayarları</button>`}`;
 }
 async function lokAdd(bina,parentId,level){
   if(!await lokAltAdSagla(bina,parentId?getLok(parentId):null,level)) return;
@@ -24806,7 +24821,7 @@ function renderLokWorkspace(bina){
   const levels=cfg.levels&&cfg.levels.length?cfg.levels:LOK_DEFAULT_LEVELS;
   const bc=`<div class="sel-bc"><button onclick="closeLokWorkspace()">${icoArr('left')} Oluşum</button></div>`;
   const head=`<div class="sel-head"><h2>Lokasyon Kırılımı — ${esc(bina)}</h2><p>${binaSerbest(bina)
-    ?'Serbest hiyerarşi: sabit seviye yok. Her dalın adını siz verirsiniz, her dal kendi içinde sınırsız dallanır. Metraj, sipariş ve montaj bu dallara bağlanır; toplamlar aşağıdan yukarı kendiliğinden toplanır. Ad değişince bağlar kopmaz.'
+    ?'Serbest hiyerarşi: sabit seviye ve hazır küme yok. Bina içini de dışını da (katlar, cepheler, çatı, ortak alanlar) kendi dallarınızla siz kurarsınız; her dalın adını siz verirsiniz, her dal kendi içinde sınırsız dallanır. Metraj, sipariş ve montaj bu dallara bağlanır; toplamlar aşağıdan yukarı kendiliğinden toplanır. Ad değişince bağlar kopmaz.'
     :`Binanın kırılım ağacını geniş alanda düzenleyin. Metraj, sipariş ve montaj bu parçalara bağlanır; toplamlar aşağıdan yukarı (${levels.slice().reverse().map(v=>esc(lokLevelLabel(v,bina))).join(' → ')}) kendiliğinden toplanır.`}</p></div>`;
   if(!parcali) return `<div class="sel-wrap" style="max-width:1000px">${bc}${head}
     <div class="empty" style="padding:44px 20px"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/></svg>
@@ -24896,12 +24911,12 @@ function renderLokWorkspace(bina){
     <button class="btn btn-ghost" onclick="lokwExpandAll('${esc(bina)}',false)">Tümünü Kapat</button>
     ${levels[0]==='kat'?`<button class="btn btn-ghost" onclick="lokwToggleGen()">Hızlı Kat Üret</button>`:''}
     <button class="btn btn-ghost" onclick="openBinaGirisModal('${esc(bina)}')">Giriş Modeli</button>
-    <button class="btn btn-ghost" title="Bina Geneli, Dış Cephe, yönler ve kendi kümeleriniz" onclick="openOlusumAyar('${esc(bina)}')">Oluşum Ayarları</button>
+    ${olusumYok(bina)?'':`<button class="btn btn-ghost" title="Bina Geneli, Dış Cephe, yönler ve kendi kümeleriniz" onclick="openOlusumAyar('${esc(bina)}')">Oluşum Ayarları</button>`}
     <span style="flex:1"></span>
     <button class="btn btn-add" onclick="lokwStartAdd('','${levels[0]}')">${icoPlus()} ${esc(lokLevelLabel(levels[0],bina))} Ekle</button>
   </div>`;
   const tree=`<div class="lokw-tree">${rows.join('')||`<div class="empty" style="padding:26px"><p>${q?'Aramayla eşleşen lokasyon yok':'Henüz lokasyon tanımlanmadı'}</p><span style="font-size:12px">${q?'Arama kutusunu temizleyin':'"'+esc(lokLevelLabel(levels[0],bina))+' Ekle" ile başlayın'+(levels[0]==='kat'?' veya Hızlı Kat Üret kullanın':'')}</span></div>`}${ozelRows?`<div class="lokw-hint" style="margin:10px 0 4px">Oluşumlar (kat dışı yerler) - ağaçta düğüm değil; Saha Kaydı / Saha Linki / sipariş / metraj bu yerlere kayıt bağlar. Eklemek ve düzenlemek için <b>Oluşum Ayarları</b>:</div>${ozelRows}`:''}
-    <p class="lokw-hint">Çift tık: yeniden adlandır · Enter: ekle/kaydet · Esc: vazgeç. Ekleme kutusu açık kalır, arka arkaya hızlı giriş yapılabilir. Kopyala butonu dalı tüm alt lokasyonlarıyla çoğaltır. Bağlı metraj/alım/montaj kaydı olan dallar silinemez. "Bilgi" düğmesi odanın adını / alanını / kategorisini / notunu, "Not" düğmesi kat notunu girer; toplu giriş için Akış görünümündeki "Toplu Kurulum" (Excel) kullanılır.</p>
+    <p class="lokw-hint">${binaSerbest(bina)?'Çift tık: yeniden adlandır · Enter: ekle/kaydet · Esc: vazgeç. Ekleme kutusu açık kalır, arka arkaya hızlı giriş yapılabilir. Kopyala butonu dalı tüm alt dallarıyla çoğaltır. Bağlı metraj/alım/montaj kaydı olan dallar silinemez.':`Çift tık: yeniden adlandır · Enter: ekle/kaydet · Esc: vazgeç. Ekleme kutusu açık kalır, arka arkaya hızlı giriş yapılabilir. Kopyala butonu dalı tüm alt lokasyonlarıyla çoğaltır. Bağlı metraj/alım/montaj kaydı olan dallar silinemez. "Bilgi" düğmesi odanın adını / alanını / kategorisini / notunu, "Not" düğmesi kat notunu girer; toplu giriş için Akış görünümündeki "Toplu Kurulum" (Excel) kullanılır.`}</p>
   </div>`;
   return `<div class="sel-wrap" style="max-width:1000px">${bc}${head}
     <div class="lokw-top">${stats}</div>
@@ -29194,6 +29209,10 @@ let _OLU={tur:'kat',ust:'dis'};
 function olusumTurSec(t){ _OLU.tur=t; render(); }
 function olusumUstSec(v){ _OLU.ust=v; }
 function olusumEkleHtml(b,katSeviye){
+  // kumesi olmayan bina (serbest hiyerarsi): tur secimi yok - eklenen her sey agacta bir daldir
+  if(olusumYok(b)) return `<div class="fw-sec">Oluşum Ekle</div>
+    <div class="fw-inline"><input class="fw-inp" id="fw_add" placeholder='örn. Bina İçi, Bina Dışı' onkeydown="if(event.key==='Enter')flowAdd('${esc(b)}','','${katSeviye}')"><button class="btn btn-add" style="padding:7px 12px" onclick="flowAdd('${esc(b)}','','${katSeviye}')">Ekle</button></div>
+    <p class="fw-path" style="margin:6px 0 0">Hazır küme yoktur: bina içini de dışını da (katlar, cepheler, çatı, ortak alanlar) kendi dallarınızla siz kurarsınız.</p>`;
   const kat=_OLU.tur!=='olusum', sirali=olusumSirali(b);
   if(!sirali.some(x=>x.id===_OLU.ust)) _OLU.ust=sirali.some(x=>x.id==='dis')?'dis':'genel';
   const tur=(v,ad)=>`<button type="button" class="btn ${(v==='kat')===kat?'btn-add':'btn-ghost'}" style="padding:5px 12px;font-size:11.5px" onclick="olusumTurSec('${v}')">${ad}</button>`;
