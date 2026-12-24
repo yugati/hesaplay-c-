@@ -2380,6 +2380,35 @@ tr.specfg-haserr td{background:rgba(239,68,68,.05)}
 /* TAM EKRAN: arac cubugu + tuval tum pencereyi kaplar (Esc ile cikilir) */
 .floww-work.full{position:fixed;inset:0;z-index:95;background:var(--bg);padding:max(12px,env(safe-area-inset-top,0px)) 16px max(12px,env(safe-area-inset-bottom,0px));display:flex;flex-direction:column}
 .floww-work.full .floww-wrap{flex:1;height:auto;min-height:0}
+/* CALISMA SAYFASI: Akis ve Kat Plani'nda sayfanin TAMAMI calisma alanidir. Baslik tek ince
+   satira iner (geri donus + ad + (i) bilgi balonu + sayfa islemleri), aciklama yer kaplamaz,
+   tuval ust cubuklardan sonra kalan yuksekligin tamamini doldurur. Yukseklik sabit bir
+   "- 230px" ile degil esnek kutuyla bulunur: arac cubugu iki siraya kirilsa da sayfa tasmaz.
+   Telefonda (Akis'in yerine gezgin cikar) ve :has bilmeyen tarayicida eski hesap gecerlidir. */
+.floww-ust{position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:34px;margin:0 0 8px}
+.floww-ust h2{font-size:15px;font-weight:800;margin:0;line-height:1.2;white-space:nowrap}
+.floww-geri{display:inline-flex;align-items:center;gap:6px;background:none;border:none;color:var(--mute);cursor:pointer;font-size:12.5px;font-family:var(--mono);padding:4px 2px;white-space:nowrap}
+.floww-geri:hover{color:var(--text)}
+.floww-geri svg{width:13px;height:13px;opacity:.6}
+.floww-ust-ayr{width:1px;height:18px;background:var(--line);flex:0 0 auto}
+.floww-ust .btn{padding:8px 13px}
+.floww-ust .bilgi-balon .bb-ic{max-width:min(620px,100%)}
+@media(min-width:768px){ @supports selector(:has(*)){
+  #app:has(main>.floww-work:not(.full)){height:calc(100 * var(--vh));min-height:0}
+  /* pencere cok kisaysa tuval en az boyunda kalir ve sayfa kayar; ust baslik ve yol cubugu ezilmez */
+  #app:has(main>.floww-work:not(.full))>:not(main){flex-shrink:0}
+  #app:has(main>.floww-work:not(.full)) main{display:flex;flex-direction:column;max-width:none;margin:0;
+    padding-top:12px;padding-bottom:14px}
+  #app:has(main>.floww-work:not(.full)) .yol-ic{max-width:none;margin:0}
+  /* margin:0 - .sel-wrap in ortak eksen kurali (margin:auto) esnek kutuda sarmalayiciyi icerigi kadar daraltip ortalardi */
+  main>.floww-work:not(.full){flex:1 1 0px;display:flex;flex-direction:column;padding:0;margin:0;min-width:0}
+  main>.floww-work:not(.full) .floww-wrap{flex:1 1 0px;height:auto;min-height:360px}
+  main>.floww-work:not(.full) .floww-bar{margin-bottom:10px}
+} }
+@media(min-width:1024px){ @supports selector(:has(*)){
+  #app:not(.sb-none):not(.sb-kapali):has(main>.floww-work:not(.full)) main,
+  #app:not(.sb-none):not(.sb-kapali):has(main>.floww-work:not(.full)) .yol-ic{width:auto;margin:0 0 0 var(--sb-w)}
+} }
 /* KAT PLANI (Binalar > Kat Plani): DWG duvarlari + plandaki yerinde oda kutulari */
 .kp-canvas{cursor:grab}
 .kp-canvas.panning{cursor:grabbing}
@@ -26380,6 +26409,18 @@ function flowTasi(e,kokler,tek){
   window.addEventListener('mousemove',mv); window.addEventListener('mouseup',up);
 }
 // tam ekran calisma alani + sag paneli gizleme (tuvale yer acar)
+/* CALISMA SAYFASININ UST SATIRI (Akis + Kat Plani): geri donus, sayfa adi, (i) bilgi balonu
+   (aciklama yer kaplamaz; uzerine gelince / odaklaninca / dokununca kutu olarak acilir) ve
+   sagda sayfa islemleri. Metinler sabittir (kullanici verisi degil), oldugu gibi yazilir. */
+function flowUstHtml(baslik,bilgi,sag){
+  return `<div class="floww-ust">
+      <button class="floww-geri" onclick="closeBinalarYonetim()">${icoArr('left')} Bina Seçimine Dön</button>
+      <span class="floww-ust-ayr"></span>
+      <h2>${baslik}</h2>
+      <span class="bilgi-balon"><button type="button" aria-label="Sayfa bilgisi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 11v6M12 7.2v.1"/></svg></button><span class="bb-ic" role="tooltip">${bilgi}</span></span>
+      ${sag?`<span style="flex:1"></span>${sag}`:''}
+    </div>`;
+}
 function flowTamEkran(v){
   FLOWW.full=v==null?!FLOWW.full:!!v;
   render(); setTimeout(flowFit,30);
@@ -26906,8 +26947,7 @@ function renderKatPlan(){
     :!L.P?`<div class="fw-empty"><p>${KP.kat}. kat için çizim yok</p><span style="font-size:12px">DWG'yi scripts/dwg2plan.py ile public/plan/ altına çevirip KP_DOSYA'ya ekleyin${KP.ref?'':' - ya da "Referans" ile çizimli katın duvarlarını gösterin'}</span></div>`
     :L.ref?`<div class="kp-not">${KP.kat}. katın çizimi yok: ${L.refKat}. katın duvarları referans, aynı numaralı odalar tahmini yerinde (mor). Sürükleyip düzeltebilirsiniz.</div>`:'';
   return `<div class="sel-wrap floww-work kp-work ${full?'full':''}" style="max-width:none">
-    ${full?'':`<div class="sel-bc"><button onclick="closeBinalarYonetim()">${icoArr('left')} Bina Seçimine Dön</button></div>
-    <div class="sel-head" style="margin-bottom:14px"><h2>Binalar — Kat Planı</h2><p>Kat planındaki odalar lokasyon ağacındaki odalarla koduyla eşleşir ve çizimdeki yerinde durur. Kutuyu sürükleyin, sağ alt köşesinden boyutlandırın (yalnız görünüm; Ctrl ile tıklayınca bilgi paneli). Tekerlek: yakınlaştır, boş alan: kaydır.</p></div>`}
+    ${full?'':flowUstHtml('Binalar — Kat Planı','Kat planındaki odalar lokasyon ağacındaki odalarla koduyla eşleşir ve çizimdeki yerinde durur. Kutuyu sürükleyin, sağ alt köşesinden boyutlandırın (yalnız görünüm; Ctrl ile tıklayınca bilgi paneli). Tekerlek: yakınlaştır, boş alan: kaydır.','')}
     <div class="floww-bar">${bar}</div>
     <div class="floww-wrap">
       <div class="floww-canvas kp-canvas" id="kpCanvas" onmousedown="kpPanStart(event)" onwheel="kpWheel(event)" onclick="kpCanvasClick(event)">
@@ -27049,6 +27089,14 @@ function renderBinaFlow(){
   const L=FLOWW._L, uzak=!!(L&&L._lz&&L._lz[1]);
   queueMicrotask(flowDerinlikKur); // tuval DOM'a yazildiktan hemen sonra: harita + etiketler
   const tamEkran=`<button class="btn btn-ghost" onclick="flowTamEkran()" title="${full?'Tam ekrandan çık':'Tuvali tüm ekrana aç - çalışma alanı'}">${full?'Tam Ekrandan Çık':'Tam Ekran'}</button>`;
+  /* SAYFA ISLEMLERI (toplu kurulum, bina ekle, panel, tam ekran): normalde ust satirin saginda
+     durur, arac cubugu yalniz tuval araclarina kalir; tam ekranda ust satir olmadigi icin
+     arac cubugunun sonuna eklenir. */
+  const sayfaIs=`${d?`<button class="btn btn-ghost" onclick="openBulkSetupModal()" title="Excel ile odaları toplu gir: oda no, oda adı, alan, Kategori 1 / 2 (isteğe bağlı: oda içi özel no'lu malzemeler)">${icoXls()} Toplu Kurulum</button>`:''}
+      ${d?`<button class="btn btn-ghost" onclick="openBulkUndoModal()" title="Bir toplu kurulumun eklediği kat/oda/kalem/malzemeleri geri al (bağlı kaydı olanlar silinmez)">${icoTrash()} Kurulumu Geri Al</button>`:''}
+      ${d?`<button class="btn btn-add" onclick="openBinaModal()">${icoPlus()} Bina Ekle</button>`:''}
+      <button class="btn btn-ghost" onclick="flowPanelGizle()" title="Sağ işlem panelini ${panel?'gizle - tuval genişler':'göster'}">${panel?'Paneli Gizle':'Paneli Göster'}</button>
+      ${tamEkran}`;
   const bar=ed?`
       <span class="fed-rozet">${FLOW_ICO_DUZ} Düzenleme Modu</span>
       ${zoom}
@@ -27074,17 +27122,11 @@ function renderBinaFlow(){
       ${harita}
       <button class="btn btn-ghost" onclick="flowGeriAl()" title="Son yerleşim adımını geri al (Ctrl+Z)">Geri Al</button>
       ${d?`<button class="btn btn-ghost fed-ac" onclick="flowEdAc()" title="Kök / gövde / dal / yaprak düzenini, hücre ölçülerini ve sıralamayı bu sayfadan düzenle">${FLOW_ICO_DUZ} Düzenleme Modu</button>`:''}
-      <span style="flex:1"></span>
-      ${d?`<button class="btn btn-ghost" onclick="openBulkSetupModal()" title="Excel ile odaları toplu gir: oda no, oda adı, alan, Kategori 1 / 2 (isteğe bağlı: oda içi özel no'lu malzemeler)">${icoXls()} Toplu Kurulum</button>`:''}
-      ${d?`<button class="btn btn-ghost" onclick="openBulkUndoModal()" title="Bir toplu kurulumun eklediği kat/oda/kalem/malzemeleri geri al (bağlı kaydı olanlar silinmez)">${icoTrash()} Kurulumu Geri Al</button>`:''}
-      ${d?`<button class="btn btn-add" onclick="openBinaModal()">${icoPlus()} Bina Ekle</button>`:''}
-      <button class="btn btn-ghost" onclick="flowPanelGizle()" title="Sağ işlem panelini ${panel?'gizle - tuval genişler':'göster'}">${panel?'Paneli Gizle':'Paneli Göster'}</button>
-      ${tamEkran}`;
+      ${full?`<span style="flex:1"></span>${sayfaIs}`:''}`;
   return `<div class="sel-wrap floww-work ${full?'full':''}" style="max-width:none">
-    ${full?'':`<div class="sel-bc"><button onclick="closeBinalarYonetim()">${icoArr('left')} Bina Seçimine Dön</button></div>
-    <div class="sel-head" style="margin-bottom:14px"><h2>Binalar — Akış Görünümü</h2><p>${ed
+    ${full?'':flowUstHtml('Binalar — Akış Görünümü',ed
       ?'Düzenleme Modu: kök, gövde, dal ve yaprak hücrelerinin şekli, ölçüleri, sıralaması ve ağacın yönü sağdaki Ortam Düzenleyici\'den ayarlanır; tuvalde canlı görünür. Kaydedince ekipteki herkes aynı düzeni görür.'
-      :'Sınırsız çalışma tuvali. Düğümleri sürükleyin (alt dal birlikte gelir, Shift: yalnız o düğüm). Sağdaki porttan başka bir düğüme çekerek bağlantı kurun. Ctrl+tık / Shift+sürükle ile çoklu seçip gruplayın veya hizalayın. Çift tık: o dala dal (Backspace: bir üst dal, Esc: tümü) - uzaklaştıkça tuval haritaya döner. Düzen şablonu için Düzenleme Modu.'}</p></div>`}
+      :'Sınırsız çalışma tuvali. Düğümleri sürükleyin (alt dal birlikte gelir, Shift: yalnız o düğüm). Sağdaki porttan başka bir düğüme çekerek bağlantı kurun. Ctrl+tık / Shift+sürükle ile çoklu seçip gruplayın veya hizalayın. Çift tık: o dala dal (Backspace: bir üst dal, Esc: tümü) - uzaklaştıkça tuval haritaya döner. Düzen şablonu için Düzenleme Modu.',ed?'':sayfaIs)}
     <div class="floww-bar">${bar}</div>
     <div class="floww-wrap">
       <div class="floww-canvas${ed?' ed':''}${uzak?' uzak':''}${L&&L.odak?' odakli':''}" id="flowCanvas" onmousedown="flowPanStart(event)" onwheel="flowWheel(event)" onclick="flowCanvasClick(event)" onmouseover="flowUzerinde(event)" onmouseleave="flowVurguTemizle()">
