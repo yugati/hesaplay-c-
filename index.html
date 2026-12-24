@@ -24791,6 +24791,16 @@ function openLokWorkspace(bina){
 function closeLokWorkspace(){ LOKW.bina=null; render(); }
 function lokwLevelColor(lv){ return lv==='katdisi'?'var(--amber)':lv==='kat'?'var(--blue)':lv==='aks'?'#14b8a6':lv==='fragment'?'var(--violet)'
   :lv==='govde'?'#a855f7':lv==='dal'?'#0ea5e9':lv==='yaprak'?'#10b981':'var(--green)'; } // nesil dugumleri: rol ailesinin tonu
+/* DUGUM RENGI. Oda alti ve serbest hiyerarsi dugumlerinde renk DERINLIKTEN gelir: her derinlik ayri bir
+   seviyedir - adi gibi (lokSeviyeAd) rengi de derinlige baglidir, anahtar (govde / dal / yaprak) rengi
+   belirlemez. Eskiden anahtara bakiliyordu: kok mor, altindaki BUTUN derinlikler ayni mavi cikiyor, agac
+   asagi indikce gruplar ayirt edilemiyordu. Ayni derinlikteki dugumler ayni renktedir; palet bitince basa
+   doner (9. derinlik = 1. derinligin rengi). Zincir seviyeleri (kat / aks / fragment / oda) degismedi. */
+const LOK_DERIN_RENK=['#a855f7','#0ea5e9','#10b981','#d97706','#ec4899','#6366f1','#14b8a6','#ea580c'];
+function lokDerinRenk(d){ const n=LOK_DERIN_RENK.length, i=Math.max(1,Math.floor(Number(d))||1)-1; return LOK_DERIN_RENK[i%n]; }
+function lokRenk(l){ return l&&lokNesilMi(l.level)?lokDerinRenk(lokAltDerinlik(l)):lokwLevelColor(l?l.level:''); }
+// ust dugumun altina eklenecek dugumun rengi (ekleme kutusu): ustun derinligi + 1
+function lokCocukRenk(ust,level){ return lokNesilMi(level)?lokDerinRenk((ust&&lokNesilMi(ust.level)?lokAltDerinlik(ust):0)+1):lokwLevelColor(level); }
 // dugum basina bagli veri sayilari (kendisi + alt agac): silmeden once riskin gorunur olmasi icin
 function lokwUsageMap(bina){
   const own={};
@@ -24844,7 +24854,7 @@ function renderLokWorkspace(bina){
     } });
   }
   const addRow=(level,depth,ust)=>`<div class="lokw-add" style="margin-left:${depth*26}px">
-      <span class="lokw-lvl" style="--lc:${lokwLevelColor(level)}">${esc(lokAltSeviyeAd(ust||null,level,bina).toUpperCase())}</span>
+      <span class="lokw-lvl" style="--lc:${lokCocukRenk(ust||null,level)}">${esc(lokAltSeviyeAd(ust||null,level,bina).toUpperCase())}</span>
       <input id="lokw_add" placeholder='Ad girin — virgül ile çoklu, "Oda 1..8" ile seri ekleme' onkeydown="lokwAddKeydown(event,'${esc(bina)}')">
       <button class="btn btn-add" style="padding:7px 14px" onclick="lokwAddSubmit('${esc(bina)}')">Ekle</button>
       <button class="mini-btn" title="Kapat (Esc)" onclick="lokwCancelAdd()">x</button>
@@ -24860,7 +24870,7 @@ function renderLokWorkspace(bina){
       const editing=LOKW.editId===l.id;
       rows.push(`<div class="lokw-row" style="margin-left:${depth*26}px">
         <button class="lokw-caret ${kids.length?'':'off'} ${collapsed?'closed':''}" title="${collapsed?'Dalı aç':'Dalı kapat'}" onclick="lokwToggle('${l.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg></button>
-        <span class="lokw-lvl" style="--lc:${lokwLevelColor(l.level)}">${esc(lokSeviyeAd(l).toUpperCase())}</span>
+        <span class="lokw-lvl" style="--lc:${lokRenk(l)}">${esc(lokSeviyeAd(l).toUpperCase())}</span>
         ${editing
           ?`<input id="lokw_edit" class="lokw-name-inp" value="${esc(l.name)}" onkeydown="lokwEditKeydown(event,'${esc(bina)}','${l.id}')">
             <button class="btn btn-add" style="padding:6px 12px" onclick="lokwRenameSubmit('${esc(bina)}','${l.id}')">Kaydet</button>
@@ -27425,7 +27435,7 @@ function flowDugumAd(n){
     :n.type==='ozel'?flowOzelEtiket(n.sp):n.type==='kod'?String(n.pay.kod):n.type==='more'?'+'+n.n+' daha':'?';
 }
 function flowDugumRenk(n){
-  return n.type==='bina'?buildingColor(n.bina):n.type==='lok'?lokwLevelColor(n.lok.level)
+  return n.type==='bina'?buildingColor(n.bina):n.type==='lok'?lokRenk(n.lok)
     :n.type==='bolum'?catColor(n.sec):n.type==='srt'?catColor(n.sr.section):'var(--amber)';
 }
 /* KADRAJ: dugumun alt agacini (k yoksa tum tuvali) ekrana sigdiran zoom + kaydirma.
@@ -27818,7 +27828,7 @@ function flowNodeHtml(n){
         <div class="fw-sub" style="margin-top:3px">Kat Paneli</div>
       </div>`;
     }
-    const l=n.lok, lc=lokwLevelColor(l.level), sel=FLOWW.sel===l.id;
+    const l=n.lok, lc=lokRenk(l), sel=FLOWW.sel===l.id;
     const u=n.use, uTxt=u?lokwUseLabel(u):'';
     // bagli sartnameler rozet olarak gorunur - kat: kapsadigi; oda: kat geneli + odaya bagli
     // (detay ve baglama sag panelde)
@@ -27925,7 +27935,7 @@ function fwmListe(kartlar,bosMetin){
     ${kartlar.length?'':`<div class="fwm-bos">${bosMetin}</div>`}`;
 }
 function fwmLokKart(l){
-  const lc=lokwLevelColor(l.level), kids=lokChildren(l.bina,l.id);
+  const lc=lokRenk(l), kids=lokChildren(l.bina,l.id);
   const lvls=lokChildLevels(fwmLevels(l.bina),l.level);
   const srts=flowIdariListe(l.bina,l.id);
   // alti bos yaprak (oda / nesil yapragi) dokununca islem sayfasi acilir - bir sonraki neslin
@@ -28040,7 +28050,7 @@ function fwmBinaHtml(b){
       :`<div class="fwm-bos">Bu bina <b>Tüm Giriş</b> modelinde - kat/oda kırılımı yok.${d?' Kırılım için "Giriş Modeli"ni Parçalı yapın.':''}</div>`}`;
 }
 function fwmLokHtml(l){
-  const b=l.bina, d=can('define'), lc=lokwLevelColor(l.level);
+  const b=l.bina, d=can('define'), lc=lokRenk(l);
   const kids=flowSiraliLok(b,l.id); // tuvaldeki sira (akis sablonu: kural + elle sira)
   const u=lokwUsageMap(b).sub[l.id]||{metraj:0,alim:0,montaj:0};
   const srts=flowIdariListe(b,l.id);   // kat: kapsadigi; oda: kat geneli + odaya bagli
@@ -29272,7 +29282,7 @@ async function flowOluAd(b,id){ const i=document.getElementById('fw_olu_ad'); if
 async function flowOluSil(b,id){ if(await olusumSil(b,id)){ FLOWW.sel=null; render(); } }
 function flowLokPanel(l){
   if(l.level==='katdisi') return flowKatDisiPanel(l);
-  const b=l.bina, lc=lokwLevelColor(l.level);
+  const b=l.bina, lc=lokRenk(l);
   const cfg=binaGiris(b); const levels=cfg.levels&&cfg.levels.length?cfg.levels:LOK_DEFAULT_LEVELS;
   const childLevels=lokEkleSeviyeleri(levels,l.level);
   const kids=lokChildren(b,l.id);
