@@ -5434,6 +5434,18 @@ label.gp-tasi input{width:auto;margin:3px 0 0;cursor:pointer;flex:none}
 .add-line:hover{border-color:var(--amber);color:var(--ink)}
 /* Siparis Ekle: son satirin hemen altindaki ikinci Satir Ekle (uzun listede basliga cikmadan) */
 .nord-add-alt{padding:8px 0 0}
+/* farkli sartnameden satirlar - onay seridi (bkz. nordSartUyariHtml) */
+.nord-sart-uyari{display:flex;align-items:flex-start;gap:12px;margin:0 0 10px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--amber) 55%,var(--line));
+  background:color-mix(in srgb,var(--amber) 9%,var(--panel));border-radius:var(--radius);box-shadow:var(--shadow-sm)}
+.nord-sart-uyari .nsu-ic{color:var(--amber);flex:none;margin-top:1px}
+.nord-sart-uyari .nsu-ic svg{width:18px;height:18px}
+.nord-sart-uyari .nsu-govde{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.nord-sart-uyari .nsu-kodlar{display:flex;flex-wrap:wrap;gap:5px}
+.nord-sart-uyari .nsu-kod{font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--mute)}
+.nord-sart-uyari .nsu-kod.eksik{border-color:var(--amber);color:var(--ink)}
+.nord-sart-uyari .nsu-kod i{font-style:normal;font-weight:500;font-family:var(--sans,inherit);color:var(--dim)}
+.nord-sart-uyari .nsu-is{display:flex;gap:6px;flex:none;align-self:center}
+@media(max-width:700px){ .nord-sart-uyari{flex-wrap:wrap} .nord-sart-uyari .nsu-is{width:100%} }
 .nord-add-alt .add-line{margin-top:0}
 
 /* araç ve gereçler */
@@ -50021,6 +50033,53 @@ function nordSartTumu(on){
   NORD.sartlar=on?nordSartGrupListesi(NORD.bina||'').map(x=>x.g):[];
   render();
 }
+/* FARKLI SARTNAMEDEN SATIRLAR: eslesmis satirlarin kalemleri birden fazla sartnameye (KKS
+   kodlu grup) aitse ve bunlarin hepsi secili degilse satirlarin ustunde bir onay seridi
+   cikar. Onaylanirsa coklu secim acilir ve satirlarin sartnameleri secime eklenir (mevcut
+   secim korunur). "Simdi degil" o sartname kumesi icin seridi gizler; kume degisirse
+   (yeni sartnameden satir gelirse) yeniden sorulur. Atamada yoktur: orada sartname hedeftir. */
+function nordSatirSartlari(){
+  if(!NORD||nordAtama()) return [];
+  const gecerli=new Set(nordSartGrupListesi(NORD.bina||'').map(x=>x.g));
+  const g=[];
+  (NORD.lines||[]).forEach(l=>{ if(!l||!l.specId) return; const sp=specById(l.specId); if(!sp||sp.is_deleted) return;
+    const k=specGroupKey(sp); if(gecerli.has(k)&&g.indexOf(k)<0) g.push(k); });
+  return g.sort((a,b)=>a.localeCompare(b,'tr'));
+}
+function nordSartUyariDurum(){
+  const g=nordSatirSartlari(); if(g.length<2) return null;
+  const sec=nordSartCoklu()?nordSartlar():(NORD.sart?[NORD.sart]:[]);
+  const eksik=g.filter(x=>sec.indexOf(x)<0);
+  if(!eksik.length) return null;
+  const imza=g.join('|'); if(NORD.sartUyariRet===imza) return null;
+  return {g,eksik,imza};
+}
+function nordSartUyariHtml(){
+  const d=nordSartUyariDurum(); if(!d) return '';
+  const liste=nordSartGrupListesi(NORD.bina||''); const bol=new Map(liste.map(x=>[x.g,x.section]));
+  return `<div class="nord-sart-uyari" role="alert">
+    <div class="nsu-ic">${icoInfoSm()}</div>
+    <div class="nsu-govde">
+      <b>Satırlar ${d.g.length} farklı şartnameden geliyor</b>
+      <div class="nsu-kodlar">${d.g.map(g=>`<span class="nsu-kod${d.eksik.indexOf(g)>=0?' eksik':''}" title="${esc(bol.get(g)||'')}">${esc(g)}${bol.get(g)?' <i>· '+esc(bol.get(g))+'</i>':''}</span>`).join('')}</div>
+      <span class="t-meta">Çoklu şartname seçimi açılsın ve bu şartnameler otomatik seçilsin mi?</span>
+    </div>
+    <div class="nsu-is">
+      <button type="button" class="btn btn-add" onclick="nordSartUyariOnay()">Evet, seç</button>
+      <button type="button" class="btn btn-ghost" onclick="nordSartUyariRet()">Şimdi değil</button>
+    </div>
+  </div>`;
+}
+function nordSartUyariTazele(){ const el=document.getElementById('nordSartUyari'); if(el) el.innerHTML=nordSartUyariHtml(); }
+function nordSartUyariOnay(){
+  const d=nordSartUyariDurum(); if(!d) return;
+  const once=nordSartCoklu()?nordSartlar().slice():(NORD.sart?[NORD.sart]:[]);
+  const yeni=once.slice(); d.g.forEach(g=>{ if(yeni.indexOf(g)<0) yeni.push(g); });
+  NORD.sartCoklu=true; NORD.sart=''; NORD.sartlar=yeni;
+  render();
+  toast(`${d.eksik.length} şartname çoklu seçime eklendi - toplam ${yeni.length} şartname seçili`);
+}
+function nordSartUyariRet(){ const d=nordSartUyariDurum(); if(d) NORD.sartUyariRet=d.imza; nordSartUyariTazele(); }
 // Satir arama kutusunun ipucu metni: kac sartname icinde arandigi
 function nordSartOzet(){
   const sec=nordSartSecili();
@@ -52189,7 +52248,7 @@ function nordSummaryHtml(){
 }
 function nordRenderLines(){
   const w=document.getElementById('nordLinesWrap'); if(w) w.innerHTML=nordLinesHtml();
-  nordUpdateSummary();
+  nordUpdateSummary(); nordSartUyariTazele();
 }
 function nordUpdateSummary(){ const s=document.getElementById('nordSummary'); if(s) s.innerHTML=nordSummaryHtml(); }
 function renderNewOrderPage(){
@@ -52300,6 +52359,7 @@ function renderNewOrderPage(){
           <button class="btn btn-ghost" style="padding:6px 12px" onclick="nordAdd()">${icoPlus()} Satır Ekle</button>
           </div>
         </div>
+        <div id="nordSartUyari">${nordSartUyariHtml()}</div>
         <div class="nord-rows-wrap" id="nordLinesWrap">${nordLinesHtml()}</div>
         <div class="nord-add-alt"><button class="add-line" onclick="nordAdd()" title="Sona yeni satır ekler ve ürün aramasını açar">+ Satır Ekle</button></div>
         <div class="nord-summary" id="nordSummary">${nordSummaryHtml()}</div>

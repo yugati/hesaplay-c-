@@ -8579,5 +8579,10 @@ window.DIL_RU={
   "Kalem yeri":"Место позиции",
   "Toplam bağ":"Всего связей",
   "listede olmayan (silinmiş) oluşuma bağ":"связей с отсутствующим в списке (удалённым) образованием",
-  "Raporu Kopyala":"Копировать отчёт"
+  "Raporu Kopyala":"Копировать отчёт",
+  "Satırlar # farklı şartnameden geliyor":"Строки относятся к # {разным спецификациям|разным спецификациям|разным спецификациям}",
+  "Çoklu şartname seçimi açılsın ve bu şartnameler otomatik seçilsin mi":"Включить множественный выбор спецификаций и выбрать эти спецификации автоматически?",
+  "Evet, seç":"Да, выбрать",
+  "Şimdi değil":"Не сейчас",
+  "# şartname çoklu seçime eklendi - toplam # şartname seçili":"В множественный выбор добавлено спецификаций: # — всего выбрано: #"
 };
