@@ -8584,5 +8584,10 @@ window.DIL_RU={
   "Çoklu şartname seçimi açılsın ve bu şartnameler otomatik seçilsin mi":"Включить множественный выбор спецификаций и выбрать эти спецификации автоматически?",
   "Evet, seç":"Да, выбрать",
   "Şimdi değil":"Не сейчас",
-  "# şartname çoklu seçime eklendi - toplam # şartname seçili":"В множественный выбор добавлено спецификаций: # — всего выбрано: #"
+  "# şartname çoklu seçime eklendi - toplam # şartname seçili":"В множественный выбор добавлено спецификаций: # — всего выбрано: #",
+  "Resim linki ekle":"Добавить ссылку на изображение",
+  "Resim linki (#. fotoğrafın yerine":"Ссылка на изображение (вместо фото #",
+  "Resim linki # kutuya yazıldı - kaydetmek için Değişiklikleri Kaydet":"Ссылка на изображение записана в поля: # — чтобы сохранить, нажмите «Сохранить изменения»",
+  "Bu resim linki kutularda zaten var":"Эта ссылка на изображение уже есть в полях",
+  "# kutu atlandı - beş fotoğrafı da dolu":"Пропущено полей: # — все пять фото уже заполнены"
 };

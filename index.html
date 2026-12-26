@@ -22481,7 +22481,8 @@ function topmDuzHepsiGeriAl(){
    metre" gibi isler icin. Yalnizca kutulara yazar, KAYDETMEZ: sonuc kutularda gorunur,
    DEGISTI isareti alir ve Degisiklikleri Kaydet'e kadar geri alinabilir. */
 const TOPM_TOPLU_ALAN=[['cat','Kategori'],['unit','Birim'],['standart','Standart Numarası'],['proje','Proje'],
-  ['weight','Ağırlık (kg)'],['brandAdd','Marka ekle'],['brandSet','Marka (mevcudun yerine)'],['tagAdd','Etiket ekle'],['tagDel','Etiket kaldır']];
+  ['weight','Ağırlık (kg)'],['brandAdd','Marka ekle'],['brandSet','Marka (mevcudun yerine)'],['tagAdd','Etiket ekle'],['tagDel','Etiket kaldır'],
+  ['imgAdd','Resim linki ekle'],['imgSet','Resim linki (1. fotoğrafın yerine)']];
 function topmTopluSecenek(alan){
   const b=v=>`<option value="${esc(v)}">`;
   if(alan==='cat') return topmKategoriler().map(b).join('');
@@ -22492,7 +22493,39 @@ function topmTopluSecenek(alan){
 }
 function topmTopluAlanDegis(sel){
   const dl=document.getElementById('topmTopluListe'); if(dl) dl.innerHTML=topmTopluSecenek(sel.value);
-  const inp=document.getElementById('topmTopluDeger'); if(inp){ inp.value=''; inp.focus(); }
+  const inp=document.getElementById('topmTopluDeger'); if(inp){ inp.value='';
+    inp.placeholder=/^img/.test(sel.value)?'resim linki: https://...':'değer - örn. metre'; inp.focus(); }
+}
+/* RESIM LINKI -> butun kutular. Link once BIR KEZ denenir (bkz. topmImgUrl), bozuksa hicbir kutuya
+   yazilmaz. imgAdd: ilk bos fotograf kutusuna eklenir, dolu fotograflara dokunmaz (bes fotografi
+   dolu kutu atlanir). imgSet: 1. (liste) fotografinin yerine gecer. Ayni link bir urunde iki kez durmaz. */
+function topmTopluResim(alan,v){
+  const f=_TOPM;
+  if(!/^https?:\/\//i.test(v)){ toast('Geçerli bir link girin (https:// ile başlamalı)','err'); return; }
+  const test=new Image();
+  test.onload=()=>{
+    if(_TOPM!==f||f.mod!=='duzen'||f._busy) return;   // link denenirken sayfa kapandi / kaydediliyor
+    let yazilan=0, dolu=0;
+    f.drows.forEach(r=>{
+      if(alan==='imgSet'){
+        if(r.img===v) return;
+        for(let s=2;s<=FOTO_ADET;s++) if(r[fotoAlan(s)]===v) r[fotoAlan(s)]=null;
+        r.img=v;
+      }else{
+        if(fotoList(r).includes(v)) return;
+        let s=1; while(s<=FOTO_ADET&&r[fotoAlan(s)]) s++;
+        if(s>FOTO_ADET){ dolu++; return; }
+        r[fotoAlan(s)]=v;
+      }
+      r.err=''; yazilan++;
+    });
+    topmDraw();
+    if(yazilan) toast('Resim linki '+yazilan+' kutuya yazıldı - kaydetmek için Değişiklikleri Kaydet');
+    else if(!dolu) toast('Bu resim linki kutularda zaten var','warn');
+    if(dolu) toast(dolu+' kutu atlandı - beş fotoğrafı da dolu','warn');
+  };
+  test.onerror=()=>toast('Resim linkten yüklenemedi - linki kontrol edin (doğrudan resim dosyasına işaret etmeli)','err');
+  test.src=v;
 }
 function topmTopluUygula(){
   const f=_TOPM; if(!f||f.mod!=='duzen')return;
@@ -22500,6 +22533,7 @@ function topmTopluUygula(){
   const v=String((document.getElementById('topmTopluDeger')||{}).value||'').trim();
   if(!f.drows.length){ toast('Listede ürün yok','err'); return; }
   if(!v){ toast('Uygulanacak değeri yazın','err'); return; }
+  if(alan==='imgAdd'||alan==='imgSet'){ topmTopluResim(alan,v); return; }
   if(alan==='cat'&&!topmKategoriler().some(c=>norm(c)===norm(v))){ toast('"'+v+'" bölümü tanımlı değil - listeden seçin','err'); return; }
   if(alan==='weight'&&isNaN(Number(v.replace(',','.')))){ toast('Ağırlık sayısal olmalı','err'); return; }
   const cat=alan==='cat'?topmKategoriler().find(c=>norm(c)===norm(v)):v;
