@@ -12360,6 +12360,21 @@ const GY_TOPLAM_SATIRI=/^(?:TOP|TOPLAM|TOTAL|ИТОГО|ИТО|ВСЕГО)(?:[\s
    atlanabilir ("TEMİZLİK" -> "GENEL TEMİZLİK"). En yuksek puanli aday secilir;
    puan esitliginde kelime sayisi metne en yakin olan; o da esitse belirsizdir, yeni
    baslik acilir (yanlis basliga yazmaktansa). Birebir ad her zaman kazanir. */
+/* BINA KODU BASLIK DEGILDIR. "00UYB" bir kez ortak listeye baslik olarak girince okuma
+   bozuluyordu: bina satiri baslik sayiliyor, altindaki gercek baslik kayboluyor, "00UYB18R037"
+   gibi mahaller de bu basligin kisaltmasi sanilip sonraki basliklar bina diye ayriliyordu.
+   Tasarinin binalari + KKS bicimi (2 rakam 3 harf). Donus: binanin adi ya da ''. */
+function gyBinaAdi(ad){
+  const t=String(ad||'').trim(); if(!t) return '';
+  const b=projBuildings().find(x=>norm(String(x||'')).trim()===norm(t));
+  return b||(/^\d{2}[A-Z]{3}$/i.test(t)?t.toUpperCase():'');
+}
+// mahal kodu mu: KKS (00UYB18R016) ya da tasarinin bir binasinin koduyla baslayip rakamla suren
+function gyMahalKoduMu(ad){
+  const t=norm(String(ad||'')).trim();
+  return /^\d{2}[a-z]{3}\d{2}[a-z]\d+/.test(t)
+    || projBuildings().some(x=>{ const b=norm(String(x||'')).trim(); return b.length>=3&&t.startsWith(b)&&/^\d/.test(t.slice(b.length)); });
+}
 function gyBaslikKelimeler(ad){ return norm(String(ad||'')).split(/[\s\-_\/()\[\],;:]+/).filter(Boolean); }
 function gyBaslikEsle(ad,liste){
   const adN=norm(String(ad||'')).trim(); if(!adN) return null;
@@ -12370,6 +12385,7 @@ function gyBaslikEsle(ad,liste){
     const td=t.replace(/\.+$/,''), kd=k.replace(/\.+$/,'');
     if(!td||!kd) return 0;
     if(td===kd) return 2;
+    if(/\d/.test(td)||/\d/.test(kd)) return 0;      // rakamli kelime koddur, kisaltilmaz
     if(t.endsWith('.')&&kd.startsWith(td)) return 1;
     if(k.endsWith('.')&&td.startsWith(kd)) return 1;
     if(td.length>=4&&kd.startsWith(td)) return 1;
@@ -12381,10 +12397,13 @@ function gyBaslikEsle(ad,liste){
   const kiril=/[\u0400-\u04FF]/, latinVar=mk.some(t=>!kiril.test(t)), kirilVar=mk.some(t=>kiril.test(t));
   const adaylar=[];
   L.forEach(b=>{ const bk=gyBaslikKelimeler(b.ad); let j=0, puan=0;
-    for(const t of mk){ let p=0; while(j<bk.length){ p=kel(t,bk[j]); j++; if(p) break; }
+    /* ortak baslik tek dilliyse ("AMBAR") metnin oteki dildeki yarisi ("AMBAR-СКЛАД") aranmaz */
+    const bKiril=bk.some(t=>kiril.test(t)), bLatin=bk.some(t=>!kiril.test(t));
+    const ara=(latinVar&&kirilVar&&bKiril!==bLatin)?mk.filter(t=>kiril.test(t)===bKiril):mk;
+    for(const t of ara){ let p=0; while(j<bk.length){ p=kel(t,bk[j]); j++; if(p) break; }
       if(!p) return; puan+=p; }
     const ilgili=bk.filter(t=>(kiril.test(t)?kirilVar:latinVar)).length;
-    if(mk.length<Math.ceil(ilgili/2)) return;
+    if(ara.length<Math.ceil(ilgili/2)) return;
     adaylar.push({b,puan,fark:Math.abs(bk.length-mk.length)}); });
   if(!adaylar.length) return null;
   adaylar.sort((x,y)=>y.puan-x.puan||x.fark-y.fark);
@@ -12415,12 +12434,18 @@ function gyMetinCoz(metin){
     const eski=k.binalar.find(x=>norm(x.bina||'')===norm(ad||''));
     if(eski){ bl=eski; return bl; }
     bl={bina:ad||'',gruplar:[]}; k.binalar.push(bl); return bl; };
+  /* Basligi olmayan mahal satiri ("00UYB18R016 / 3" blogun basinda): ustundeki odali
+     basligin devamidir; ustte baslik yoksa sayilir ve kullaniciya bildirilir - mahal
+     kodundan baslik ACILMAZ. */
+  const mahalEkle=x=>{ const son=bl.gruplar[bl.gruplar.length-1];
+    if(son&&son.odali&&son.vardiya===vardiya) son.satirlar.push({oda:x.ad,kisi:x.sayi});
+    else k.basliksiz=(k.basliksiz||0)+1; };
   // bir blogu gruplara cevirir; odasiz blokta ilk baslik "once bos satir" demektir
   const grupla=liste=>{
     const ilk=gyBolSayili(liste[0]);
     if(!ilk) return [{ad:liste[0],odali:true,vardiya,
       satirlar:liste.slice(1).map(gyBolSayili).filter(Boolean).map(x=>({oda:x.ad,kisi:x.sayi}))}];
-    return liste.map(gyBolSayili).filter(Boolean).map((x,i)=>({ad:x.ad,odali:false,kisi:x.sayi,vardiya,ayri:i===0}));
+    return liste.map(gyBolSayili).filter(Boolean).filter(x=>{ if(!gyMahalKoduMu(x.ad)) return true; mahalEkle(x); return false; }).map((x,i)=>({ad:x.ad,odali:false,kisi:x.sayi,vardiya,ayri:i===0}));
   };
   /* BINA SATIRI NASIL ANLASILIR: bir firmanin birden cok binasi olabilir ve bina
      kodu tek basina, kendi satirinda durur (ornek: ... MARKALAMA / 4 [bos] UKU
@@ -12432,6 +12457,9 @@ function gyMetinCoz(metin){
   const blokIsle=liste=>{
     if(!liste||!liste.length) return;
     const ilk=gyBolSayili(liste[0]);
+    // bilinen bina kodu: ardindan ne gelirse gelsin (bos satir dahil) bina satiridir
+    const binaAd=ilk?'':gyBinaAdi(liste[0]);
+    if(binaAd){ yeniBina(binaAd); blokIsle(liste.slice(1)); return; }
     if(!ilk && !bilinen.has(norm(liste[0])) && liste.length>1){
       const ikinci=gyBolSayili(liste[1]);
       if(!ikinci || bilinen.has(norm(ikinci.ad))){ yeniBina(liste[0]); blokIsle(liste.slice(1)); return; }
@@ -12699,7 +12727,9 @@ let _GYB=[];   // modaldaki ORTAK baslik listesi [{id,ad,odali,ayri,binasiz}]
    binasi tek metinde gelir, her Kaydet'ten sonra sirdaki forma dokulur. */
 let _GYKUYRUK=[];
 
-function gyBasliklar(){
+// bina kodu listede dursa bile baslik sayilmaz (bkz. gyBinaAdi); liste ilk degisiklikte temiz yazilir
+function gyBasliklar(){ return gyBasliklarHam().filter(b=>!gyBinaAdi(b.ad)); }
+function gyBasliklarHam(){
   const kayitli=(DB&&DB.meta&&Array.isArray(DB.meta[GY_BASLIK_AYARI]))?DB.meta[GY_BASLIK_AYARI]:null;
   if(kayitli&&kayitli.length){
     const liste=kayitli
@@ -12778,7 +12808,7 @@ function gyNormalize(y){
    YAZILMAZ - acik kalmis eski bir form, bu arada Ayarlar'da yapilan duzeni ezmesin. */
 let _GYB0='';
 function gybTemiz(liste){
-  return (liste||[]).filter(b=>b&&!b.yerel&&String(b.ad||'').trim())
+  return (liste||[]).filter(b=>b&&!b.yerel&&String(b.ad||'').trim()&&!gyBinaAdi(b.ad))
     .map(b=>({id:b.id, ad:String(b.ad).trim(), odali:!!b.odali, ayri:!!b.ayri, binasiz:!!b.binasiz}));
 }
 /* Baslik (ortak) ile sayilar (yaziya ozel) ayri dizilerde ama AYNI SIRADA durur.
@@ -13557,6 +13587,7 @@ function gyOkuUygula(){
   const {kayitlar}=gyMetinCoz(kutu?kutu.value:'');
   if(!kayitlar.length){ toast('Metinden yazı çözülemedi - biçimi kontrol edin','err'); return; }
   const r=kayitlar[0], not=[];
+  if(r.basliksiz) not.push(r.basliksiz+' mahal satırının üstünde başlık yok, okunmadı');
   if(kayitlar.length>1) not.push((kayitlar.length-1)+' firma daha var, onları ayrı ayrı yapıştırın');
   /* BIR FIRMANIN BIRDEN COK BINASI: her bina AYRI bir yazi kaydidir (kimlik
      tarih+bina+firma). Ilki forma islenir, kalanlar kuyruga alinir; her Kaydet'ten
@@ -13629,6 +13660,8 @@ function gyOkuBolum(r,not){
      ortaya metinle ayni olmayan bir karisim cikardi. */
   const oncekiToplam=gyToplam(gyEldeki());
   _GY.gruplar.forEach((g,i)=>{ g.satirlar=[]; g.kisi=''; g.geceKisi=''; g.odali=!!(_GYB[i]&&_GYB[i].odali); });
+  // eski kayittan gelen bina kodlu baslik (00UYB): sayilari temizlendi, bos kutusu da kalkar
+  for(let i=_GYB.length-1;i>=0;i--) if(gyBinaAdi(_GYB[i].ad)){ _GYB.splice(i,1); _GY.gruplar.splice(i,1); }
   const turKesin=new Set();   // bu okumada turu metinden belirlenmis basliklar
   if(oncekiToplam) not.push('Formdaki önceki '+oncekiToplam+' kişi metindekiyle değiştirildi');
   // metindeki ad ortak listedeki hangi basliktir (kisaltma dahil - bkz. gyBaslikEsle)
@@ -16108,6 +16141,7 @@ function gybAd(i,el){
   const ad=String(el.value||'').trim();
   if(ad===b.ad){ el.value=b.ad; return; }
   if(!ad){ toast('Başlık adı boş olamaz - kaldırmak için çöp kutusunu kullanın','err'); el.value=b.ad; return; }
+  if(gyBinaAdi(ad)){ toast('Bina kodu başlık olamaz - bina, yazının Bina kutusundan seçilir','err'); el.value=b.ad; return; }
   if(L.some((x,j)=>j!==i&&norm(x.ad)===norm(ad))){ toast('Bu adda bir başlık zaten var','err'); el.value=b.ad; return; }
   b.ad=ad; el.value=ad;
   // yeniden CIZILMEZ: kutudan baska bir dugmeye tiklanarak cikildiysa o tik bosa gitmesin
@@ -16134,6 +16168,7 @@ function gybEkle(odali){
   const el=document.getElementById('gyb_yeni'), ad=String((el&&el.value)||'').trim();
   if(!ad){ toast('Önce başlık adını yazın','err'); if(el) el.focus(); return; }
   const L=gyBasliklar();
+  if(gyBinaAdi(ad)){ toast('Bina kodu başlık olamaz - bina, yazının Bina kutusundan seçilir','err'); return; }
   if(L.some(x=>norm(x.ad)===norm(ad))){ toast('Bu adda bir başlık zaten var','err'); return; }
   L.push({id:uid(), ad, odali:!!odali, ayri:false, binasiz:false});
   if(!gybYaz(L)) return;
