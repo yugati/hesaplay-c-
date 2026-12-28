@@ -58684,13 +58684,19 @@ async function exportIhtiyacTalepXlsx(id){
     // ayni urun + ayni bina + ayni sartname -> tek satir (ilk gorulme sirasi korunur)
     const sira=[], harita=new Map(); let eslesen=0;
     ls.forEach(l=>{
-      const k=ihtPdfKunye(l);
-      const a=(l.matId?'k|@|'+(l.matSrc||'')+'|@|'+l.matId:'e|@|'+norm(k.kod||'')+'|@|'+norm(k.ad||''))+'|@|'+norm(satirBina(l))+'|@|'+(l.sart||'');
-      let g=harita.get(a);
-      if(!g){ g={k,l,bina:satirBina(l),qty:0,notlar:[],kodlar:[],oz:[]}; harita.set(a,g); sira.push(g); }
-      g.qty+=ihtSayi(l.qty); g.oz.push(...ozelPaylari(l));
-      const n=String(l.not||'').trim(); if(n&&!g.notlar.includes(n)) g.notlar.push(n);
-      if(secSart.size) ihtSatirSartKodlari(l).forEach(c=>{ if(secSart.has(c)&&!g.kodlar.includes(c)) g.kodlar.push(c); });
+      const k=ihtPdfKunye(l), n=String(l.not||'').trim();
+      /* PROJE KODU: ozel kodlu satirda ve listede sartname SECILMEMISSE satirin kendisinden bulunur
+         (ihtSatirSartPay); secim varsa urunun gectigi secili sartnameler yazilir. */
+      const parcalar=imalat?[{kodlar:[],qty:ihtSayi(l.qty),pay:ozelPaylari(l)}]
+        :(ozelPaylari(l).length||!secSart.size)?ihtSatirSartPay(l,secSart).map(d=>({kodlar:d.sart?d.sart.split(', '):[],qty:d.qty,pay:d.pay}))
+        :[{kodlar:ihtSatirSartKodlari(l).filter(c=>secSart.has(c)),qty:ihtSayi(l.qty),pay:[]}];
+      parcalar.forEach(d=>{
+        const a=(l.matId?'k|@|'+(l.matSrc||'')+'|@|'+l.matId:'e|@|'+norm(k.kod||'')+'|@|'+norm(k.ad||''))+'|@|'+norm(satirBina(l))+'|@|'+d.kodlar.slice().sort().join(',');
+        let g=harita.get(a);
+        if(!g){ g={k,l,bina:satirBina(l),qty:0,notlar:[],kodlar:d.kodlar,oz:[]}; harita.set(a,g); sira.push(g); }
+        g.qty+=d.qty; g.oz.push(...d.pay);
+        if(n&&!g.notlar.includes(n)) g.notlar.push(n);
+      });
     });
     /* PROJE KODU BOS KALMAZ: satirin urunu secili sartnamenin kalemi DEGILSE (kutuphaneden ya
        da elle eklenmis urun - ornek: topraklama listesine eklenen galvaniz boyasi) satirdan
@@ -58736,6 +58742,8 @@ async function exportIhtiyacTalepXlsx(id){
     });
     toast('Satın alma talebi indirildi: '+satirlar.length+' kalem'
       +(parcalar.length>1?' ('+parcalar.length+' dosya)':'')+' · '+eslesen+' ERP ürünüyle eşleşti');
+    const kodsuz=imalat?0:sira.filter(g=>!g.kodlar.length).length;
+    if(kodsuz) toast('Proje Kodu boş satır: '+kodsuz+' - listede şartname seçin','warn');
     if(taninmayan.size) toast('Şablonda olmayan birim: '+[...taninmayan].join(', ')+' - dosyada düzeltin','err');
   }catch(e){ console.error('Satın alma talebi',e); toast('Satın alma talebi oluşturulamadı: '+((e&&e.message)||e),'err'); }
 }
@@ -58755,7 +58763,7 @@ async function exportIhtiyacTalepXlsx(id){
    - Baski ust bilgisindeki tutanak no ve tarihi ornek belgeye aittir (№3, 02.10.2026): her
      listeye ayni numara basilmasin diye bos cizgiye cevrilir, elle doldurulur.
    KAT ve BINA sutunu yoktur: ayni urun + ayni sartname tek satirda toplanir. Sartname
-   satirin kendisinden bulunur (bkz. ihtYuemSart). */
+   satirin kendisinden bulunur (bkz. ihtSatirSartPay). */
 const IHT_YUEM_SABLON='/YUEM%20format.xlsx';
 const IHT_YUEM_ILK=6;                      // ilk malzeme satiri (4 baslik, 5 sutun numaralari)
 let _ihtYuemSablon=null;
@@ -58826,14 +58834,14 @@ function ihtYuemDoldur(bayt,sipNo,satirlar){
   koy(SAYFA,xml);
   return XLSX.CFB.write(cfb,{fileType:'zip',type:'array',compression:true});
 }
-/* SATIRIN SARTNAMESI -> [{sart,qty,pay}]. Listede sartname secilmemis olsa da bulunur:
+/* SATIRIN SARTNAMESI -> [{sart,qty,pay}] (YUEM ve Satin Alma Excel'i ortak okur). Listede sartname secilmemis olsa da bulunur:
      1) kullanici satira atadiysa (coklu sartname) o;
      2) ozel kodlu satirda KODUN bulundugu kalemin sartnamesi - kodlar farkli sartnamelerdeyse
         satir kod miktarlariyla sartname basina bolunur;
      3) kodsuz satirda urunun satirin binasinda gectigi sartnameler; listede secili olanlar once.
         Secim yokken TEK sartnamede geciyorsa o yazilir, birden fazlaysa hucre bos kalir ve
         kullaniciya soylenir (belge imzalanir, tahmin yazilmaz). */
-function ihtYuemSart(l,sec){
+function ihtSatirSartPay(l,sec){
   const pay=ozelPaylari(l), qty=ihtSayi(l.qty), tek=sart=>[{sart,qty,pay}];
   if(l.sart) return tek(l.sart);
   if(!l.matId||(l.matSrc&&l.matSrc!=='proje')) return tek('');
@@ -58868,7 +58876,7 @@ async function exportIhtiyacYuemXlsx(id){
     ls.forEach(l=>{
       const k=ihtPdfKunye(l), ad=ihtYuemAd(l,k), birim=k.birim||l.birim||'';
       const n=String(l.not||'').trim(), kimlik=l.matId?(l.matSrc||'proje')+':'+l.matId:norm(k.kod||'')+'|'+norm(ad);
-      ihtYuemSart(l,sec).forEach(d=>{
+      ihtSatirSartPay(l,sec).forEach(d=>{
         if(d.belirsiz) belirsiz++;
         const a=[kimlik,birimKey(birim),d.sart].join('|@|');
         let g=harita.get(a);
