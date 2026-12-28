@@ -6374,6 +6374,7 @@ window.DIL_RU={
   "YUEM (Yugelektromontaj) malzeme tutanağı: şablon listedeki ürünlerle doldurulmuş olarak iner":"Акт на материалы ЮЭМ (Югэлектромонтаж): скачивается шаблон, заполненный товарами списка",
   "YUEM (Yugelektromontaj) malzeme tutanağı: şablon listedeki ürünlerle doldurulmuş olarak iner - kaydetmeden de alınabilir":"Акт на материалы ЮЭМ (Югэлектромонтаж): скачивается шаблон, заполненный товарами списка — можно и без сохранения",
   "YUEM Format":"Формат ЮЭМ",
+  "Şartnamesi belirsiz satır: # - listede şartname seçin":"Строк с неопределённой спецификацией: # — выберите спецификацию в списке",
   "Özel Kod Seç":"Выбор особых кодов",
   "+ Özel kod seç":"+ Выбрать особый код",
   "Özel kod seç":"Выбрать особый код",

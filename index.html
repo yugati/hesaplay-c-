@@ -58754,8 +58754,8 @@ async function exportIhtiyacTalepXlsx(id){
      YUEM / ambar doldurur.
    - Baski ust bilgisindeki tutanak no ve tarihi ornek belgeye aittir (№3, 02.10.2026): her
      listeye ayni numara basilmasin diye bos cizgiye cevrilir, elle doldurulur.
-   KAT ve BINA sutunu yoktur: ayni urun + ayni sartname tek satirda toplanir. Sartname yalniz
-   listede SECILI ve urunun gercekten gectigi kodlardir; gecmiyorsa hucre bos kalir. */
+   KAT ve BINA sutunu yoktur: ayni urun + ayni sartname tek satirda toplanir. Sartname
+   satirin kendisinden bulunur (bkz. ihtYuemSart). */
 const IHT_YUEM_SABLON='/YUEM%20format.xlsx';
 const IHT_YUEM_ILK=6;                      // ilk malzeme satiri (4 baslik, 5 sutun numaralari)
 let _ihtYuemSablon=null;
@@ -58826,6 +58826,32 @@ function ihtYuemDoldur(bayt,sipNo,satirlar){
   koy(SAYFA,xml);
   return XLSX.CFB.write(cfb,{fileType:'zip',type:'array',compression:true});
 }
+/* SATIRIN SARTNAMESI -> [{sart,qty,pay}]. Listede sartname secilmemis olsa da bulunur:
+     1) kullanici satira atadiysa (coklu sartname) o;
+     2) ozel kodlu satirda KODUN bulundugu kalemin sartnamesi - kodlar farkli sartnamelerdeyse
+        satir kod miktarlariyla sartname basina bolunur;
+     3) kodsuz satirda urunun satirin binasinda gectigi sartnameler; listede secili olanlar once.
+        Secim yokken TEK sartnamede geciyorsa o yazilir, birden fazlaysa hucre bos kalir ve
+        kullaniciya soylenir (belge imzalanir, tahmin yazilmaz). */
+function ihtYuemSart(l,sec){
+  const pay=ozelPaylari(l), qty=ihtSayi(l.qty), tek=sart=>[{sart,qty,pay}];
+  if(l.sart) return tek(l.sart);
+  if(!l.matId||(l.matSrc&&l.matSrc!=='proje')) return tek('');
+  const bina=String(l.bina||'').trim();
+  const ks=materialUsage(l.matId).filter(s=>(!bina||(s.bina||'')===bina)&&String(specGroupKey(s)||'').trim());
+  const sartlar=a=>{ const h=[...new Set(a.map(s=>String(specGroupKey(s)).trim()))], u=h.filter(k=>sec.has(k)); return u.length?u:h; };
+  if(pay.length){
+    const gr=new Map(); let eksik=false;
+    pay.forEach(p=>{ const t=ktopKey(p.kod), k=sartlar(ks.filter(s=>katAtaKodlar(s).flatMap(_ozelKodBol).some(x=>ktopKey(x)===t))).sort().join(', ');
+      if(!k) eksik=true; if(!gr.has(k)) gr.set(k,[]); gr.get(k).push(p); });
+    if(!eksik&&gr.size===1) return tek([...gr.keys()][0]);
+    if(gr.size>1&&Math.abs(ozelPayToplam(pay)-qty)<1e-9) return [...gr].map(([sart,p])=>({sart,qty:ozelPayToplam(p),pay:p,belirsiz:!sart}));
+    if(gr.size>1) return tek([...gr.keys()].filter(Boolean).sort().join(', '));
+  }
+  const h=sartlar(ks);
+  if(h.length===1||h.some(k=>sec.has(k))) return tek(h.sort().join(', '));
+  return [{sart:'',qty,pay,belirsiz:h.length>1}];
+}
 async function exportIhtiyacYuemXlsx(id){
   const x=id?(DB.ihtiyaclar||[]).find(y=>y.id===id):_IHT;
   if(!x){ toast('İhtiyaç listesi bulunamadı','err'); return; }
@@ -58838,15 +58864,18 @@ async function exportIhtiyacYuemXlsx(id){
       if(!r.ok||b[0]!==0x50||b[1]!==0x4B) throw new Error('şablon dosyası bulunamadı (YUEM format.xlsx)');
       _ihtYuemSablon=b;
     }
-    const sec=new Set(ihtSartlar(x)), harita=new Map();
+    const sec=new Set(ihtSartlar(x)), harita=new Map(); let belirsiz=0;
     ls.forEach(l=>{
       const k=ihtPdfKunye(l), ad=ihtYuemAd(l,k), birim=k.birim||l.birim||'';
-      const sart=sec.size?ihtSatirSartKodlari(l).filter(c=>sec.has(c)).sort().join(', '):'';
-      const a=[l.matId?(l.matSrc||'proje')+':'+l.matId:norm(k.kod||'')+'|'+norm(ad),birimKey(birim),sart].join('|@|');
-      let g=harita.get(a);
-      if(!g){ g={ad,birim:ihtYuemBirim(birim),qty:0,sart,notlar:[],oz:[]}; harita.set(a,g); }
-      g.qty+=ihtSayi(l.qty); g.oz.push(...ozelPaylari(l));
-      const n=String(l.not||'').trim(); if(n&&!g.notlar.includes(n)) g.notlar.push(n);
+      const n=String(l.not||'').trim(), kimlik=l.matId?(l.matSrc||'proje')+':'+l.matId:norm(k.kod||'')+'|'+norm(ad);
+      ihtYuemSart(l,sec).forEach(d=>{
+        if(d.belirsiz) belirsiz++;
+        const a=[kimlik,birimKey(birim),d.sart].join('|@|');
+        let g=harita.get(a);
+        if(!g){ g={ad,birim:ihtYuemBirim(birim),qty:0,sart:d.sart,notlar:[],oz:[]}; harita.set(a,g); }
+        g.qty+=d.qty; g.oz.push(...d.pay);
+        if(n&&!g.notlar.includes(n)) g.notlar.push(n);
+      });
     });
     const satirlar=[...harita.values()].map(g=>({ad:g.ad,birim:g.birim,qty:Math.round(g.qty*1000)/1000,sart:g.sart,not:[ihtOzMetin(g.oz),...g.notlar].filter(Boolean).join(' · ')}));
     const kod=ihtKodGoster(x), sipNo=kod?kod.replace(/^.*-LST-/,''):ihtKodTarih(x.tarih);
@@ -58857,6 +58886,7 @@ async function exportIhtiyacYuemXlsx(id){
     const rusca=satirlar.filter(s=>!/[\u0400-\u04FF]/.test(s.ad)).length, miktar=satirlar.filter(s=>!(s.qty>0)).length;
     if(rusca) toast('Rusça adı olmayan ürün: '+rusca+' - dosyada tamamlayın','warn');
     if(miktar) toast('Miktarı boş ürün: '+miktar,'warn');
+    if(belirsiz) toast('Şartnamesi belirsiz satır: '+belirsiz+' - listede şartname seçin','warn');
   }catch(e){ console.error('YUEM formatı',e); toast('YUEM formatı oluşturulamadı: '+((e&&e.message)||e),'err'); }
 }
 
