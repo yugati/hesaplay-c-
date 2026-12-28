@@ -6189,6 +6189,25 @@ datalist{display:none}
 .iht-lines .iht-kat-coklu b{flex:none;color:var(--blue);font-weight:700}
 .iht-lines .iht-kat-coklu span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:11.5px;line-height:1.15}
 .iht-lines .iht-sart-sec{font-family:var(--mono);font-size:11px}
+/* OZEL KOD: satirdaki rozet, secici satiri ve secim penceresi (bkz. ihtOzAc) */
+.iht-lines .iht-oz-cip,.iht-lines .iht-oz-ek{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;padding:0;border:0;background:none;cursor:pointer;font:inherit;font-size:11px;color:var(--dim)}
+.iht-lines .iht-oz-ek:hover{color:var(--primary)}
+.iht-oz-cip span{font-family:var(--mono);font-size:10.5px;padding:2px 6px;border-radius:5px;color:var(--amber);background:color-mix(in srgb,var(--amber) 13%,transparent)}
+.iht-oz-det{font-family:var(--mono);font-size:11px;color:var(--amber);margin-top:2px;overflow-wrap:anywhere}
+.tut-pick-row .pk-name i.pk-oz{color:var(--amber)}
+.iht-oz-arac{display:flex;align-items:center;gap:8px;margin:10px 0}
+.iht-oz-arac .t-meta{margin-left:auto}
+.iht-oz-liste{max-height:calc(46 * var(--vh));overflow:auto;border:1px solid var(--line);border-radius:11px}
+.iht-oz-r{display:flex;align-items:center;gap:10px;padding:7px 11px;border-bottom:1px solid var(--line)}
+.iht-oz-r:last-child{border-bottom:0}
+.iht-oz-r.on{background:color-mix(in srgb,var(--primary) 8%,transparent)}
+.iht-oz-r.pasif{opacity:.5}
+.iht-oz-r label{flex:1;min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer}
+.iht-oz-r label span{min-width:0}
+.iht-oz-r b{display:block;font-family:var(--mono);font-size:12.5px;font-weight:600}
+.iht-oz-r i{font-style:normal;font-size:11px;color:var(--mute);overflow-wrap:anywhere}
+.iht-oz-r em{flex:none;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal;font-size:11px;color:var(--amber)}
+.iht-oz-r input.num{width:70px;flex:none;text-align:right;font-family:var(--mono);font-size:13px;padding:5px 8px;background:var(--panel2);border:1px solid var(--line);border-radius:7px;color:var(--ink)}
 .iht-sart-bol{display:flex;flex-direction:column;gap:8px}
 .iht-sart-bol label{display:flex;align-items:center;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:9px}
 .iht-sart-bol label span{flex:1;min-width:0}
@@ -55242,6 +55261,7 @@ function ihtSetLineBina(i,v){
   const l=_IHT&&_IHT.lines[i]; if(!l) return;
   if((l.bina||'')===v) return;
   l.bina=v; l.katId=''; l.kat=''; l.kot=''; delete l.katlar;
+  if(ihtOzSuz(l,null)) toast('Bina değişti - özel kodlar satırdan kaldırıldı');
   ihtRenderLines();
 }
 /* Kat secimi lokasyon agacindan gelir. katId CANLI bagdir, kat ise o anki AD
@@ -55531,7 +55551,9 @@ function ihtSartSatirCell(l,i){
 function ihtSetLineSart(i,v){
   const l=_IHT&&_IHT.lines[i]; if(!l) return;
   if(v==='__bol'){ ihtRenderLines(); ihtSartBolAc(i); return; }
-  l.sart=v; ihtRenderLines();
+  l.sart=v;
+  if(v&&ihtOzSuz(l,v)) toast('Seçilen şartnamede olmayan özel kodlar satırdan kaldırıldı');
+  ihtRenderLines();
 }
 /* SARTNAMELERE BOL: her sartnameye kac adet gidecegi yazilir; Uygula satiri sartname basina
    bir satira ayirir (konum ve not her satira kopyalanir). */
@@ -55566,11 +55588,183 @@ function ihtSartBolUygula(i){
   const l=_IHT&&_IHT.lines[i], pay=ihtSartBolOku(); if(!l){ closeModal(); return; }
   if(!pay.length){ toast('En az bir şartnameye adet yazın','err'); return; }
   _IHT.lines.splice(i,1,...pay.map((p,j)=>({...JSON.parse(JSON.stringify(l)),id:j?uid():l.id,sart:p.kod,qty:String(Math.round(p.qty*1000)/1000)})));
+  pay.forEach((p,j)=>ihtOzSuz(_IHT.lines[i+j],p.kod));   // her satirda yalniz kendi sartnamesinin kodlari
   closeModal(); ihtRenderLines();
   pay.forEach((_,j)=>ihtSatirVurgula(i+j));
 }
+/* ---------- OZEL KOD SECIMI (satir) ----------
+   Sartname kalemlerinde ozel kodu (yerlesim kodu: 00UYB10GE002) olan urun listeye eklenirken
+   HANGI KODLAR icin istendigi secilir. Kayit siparis satiriyla AYNI yapidir:
+   l.ozelPay=[{kod,qty}] (bkz. ozelPaylari); satirin miktari kodlarin toplamidir.
+   ADAYLAR: urunun satirin binasindaki kalemlerinin kodlari (ozel no + kirilim). Listede sartname
+   seciliyse once o sartnameler; coklu sartnamede yalniz onlar.
+   HEDEF: tek sartnamede kodlar Kod Defteri'ndeki KATINA gore, coklu sartnamede SARTNAMESINE gore
+   satirlara ayrilir - kullanici kati ayrica secmez.
+   Sipariste ya da baska listede gecen kod isaretlenir ve "Tumunu Sec"e girmez; tek tek
+   secilebilir (engel siparis ekranindadir). Bu listede baska satirda duran kod secilemez. */
+let _IHTOZ=null, _IHTOZARA=null;
+// "00UYB10GE002, 00UYB10GE003: 2" - miktar yalniz 1'den farkliysa yazilir
+function ihtOzMetin(pay){ return (pay||[]).map(p=>p.kod+(Number(p.qty)===1?'':': '+fmtNum(Number(p.qty)||0))).join(', '); }
+/* matId -> urunun ozel kodlari. Kurali materialUsage ile ayni (matId ya da kod/ad anahtari, es
+   kodlar dahil); satir / secici basina kalem listesini bastan taramamak icin tek gecisli dizin. */
+function ihtOzDizin(bina){
+  const byId=new Map(), byKey=new Map(), ek=(m,k,v)=>{ const a=m.get(k); if(a) a.push(...v); else m.set(k,v.slice()); };
+  (DB.proje.specs||[]).forEach(s=>{
+    if(s.is_deleted||s.exclude||(bina&&(s.bina||'')!==bina)) return;
+    const kod=katAtaKodlar(s).flatMap(_ozelKodBol); if(!kod.length) return;
+    if(s.matId) ek(byId,s.matId,kod);
+    ek(byKey,matKey(s.code,s.name),kod);
+  });
+  const mats=new Map((DB.proje.materials||[]).map(m=>[m.id,m])), bellek=new Map();
+  return id=>{
+    if(bellek.has(id)) return bellek.get(id);
+    const m=mats.get(id); let l=[];
+    if(m&&(byId.size||byKey.size)){
+      l=(byId.get(id)||[]).slice();
+      [matKey(m.code,m.name),...(m.altCodes||[]).filter(c=>String(c==null?'':c).trim()).map(c=>matKey(c,''))].forEach(k=>l.push(...(byKey.get(k)||[])));
+      const gor=new Set(); l=l.filter(k=>{ const t=ktopKey(k); if(!t||gor.has(t)) return false; gor.add(t); return true; });
+    }
+    bellek.set(id,l); return l;
+  };
+}
+function ihtOzAdaylar(matId,src,bina,sart){
+  if(!matId||(src&&src!=='proje')) return [];
+  const sec=ihtSartlar(_IHT), kip=ihtSartKip(_IHT);
+  let ks=materialUsage(matId).filter(s=>!s.exclude&&(!bina||(s.bina||'')===bina)&&katAtaKodlar(s).length);
+  if(sart) ks=ks.filter(s=>specGroupKey(s)===sart);
+  else if(sec.length){ const u=ks.filter(s=>sec.includes(specGroupKey(s))); if(u.length||kip) ks=u; }
+  const out=[], gor=new Map(), idx={};
+  ks.forEach(s=>{
+    const b=s.bina||'', g=specGroupKey(s), pay=ozelPaylari(s), hedef=Number(s.target)||0;
+    const kim=katAtaKimlikKodlari(s).flatMap(_ozelKodBol), dx=idx[b]||(idx[b]=binaKodIndex(b));
+    const ekle=(kod,q,kimlik)=>{
+      kod=String(kod||'').trim(); const k=b+'|@|'+ktopKey(kod); if(!ktopKey(kod)) return;
+      const e=gor.get(k); if(e){ if(!e.plan&&q>0) e.plan=q; return; }
+      let katId=ozelKodLokId(b,kod,dx);
+      if(!katId&&kimlik){ const n=binaKatNodeOf(b,s.kat,s.kot); if(n) katId=n.id; }   // defterde yoksa kalemin kati
+      const r={kod,bina:b,sart:g,katId:katId||'',plan:q>0?q:0}; gor.set(k,r); out.push(r);
+    };
+    pay.forEach(p=>ekle(p.kod,Number(p.qty)||0,false));
+    kim.forEach(k=>ekle(k,pay.length?0:kim.length===1?hedef:hedef===kim.length?1:0,true));
+  });
+  return out.sort((a,b)=>a.kod.localeCompare(b.kod,'tr',{numeric:true}));
+}
+/* i: duzenlenen satir (null = ekleme). ilkKod: aramada tutan kod - isaretli gelir */
+function ihtOzAc(m,i,ilkKod){
+  const l=i==null?null:_IHT&&_IHT.lines[i]; if(i!=null&&!l) return false;
+  const matId=l?l.matId:m.id, bina=l?(l.bina||''):(_IHT.bina||''), eldeki=l?ozelPaylari(l):[];
+  const rows=ihtOzAdaylar(matId,l?l.matSrc:m.src,bina,l?ihtSatirSart(l,_IHT):'');
+  if(!rows.length&&!eldeki.length) return false;
+  const mt=getMaterial(matId), key=mt?matKey(mt.code,mt.name):'', kul=ozelKodKullanimlari().get(key)||new Map();
+  const liste=new Map(), diger=new Map();
+  _IHT.lines.forEach((y,j)=>{ if(j!==i&&y.matId===matId) ozelPayKodlari(y).forEach(k=>liste.set((y.bina||'')+'|@|'+ktopKey(k),j+1)); });
+  (DB.ihtiyaclar||[]).forEach(x=>{ if(x.id===_IHT.id) return;
+    (x.lines||[]).forEach(y=>{ if(y&&y.matId===matId) ozelPayKodlari(y).forEach(k=>{ const t=ktopKey(k); if(!diger.has(t)) diger.set(t,x.kod||ihtAdGoster(x)); }); }); });
+  const el=new Map(eldeki.map(p=>[ktopKey(p.kod),p]));
+  rows.forEach(r=>{ const t=ktopKey(r.kod), p=el.get(t);
+    r.listede=liste.get(r.bina+'|@|'+t)||0;
+    r.kul=(kul.get(t)||{}).yer||(diger.has(t)?'Liste '+diger.get(t):'');
+    r.on=!r.listede&&(!!p||(!!ilkKod&&t===ktopKey(ilkKod))); r.qty=p?Number(p.qty)||0:(r.plan||1);
+    el.delete(t); });
+  // satirda duran ama kalemlerde artik bulunmayan kod sessizce silinmesin
+  el.forEach(p=>rows.push({kod:p.kod,bina,sart:l.sart||'',katId:'',plan:0,listede:0,kul:'',yok:true,on:true,qty:Number(p.qty)||0}));
+  _IHTOZ={m,i:i==null?null:i,lineId:l?l.id:'',matId,rows,q:ilkKod&&rows.some(r=>ktopKey(r.kod)===ktopKey(ilkKod))?ilkKod:'',cokSart:new Set(rows.map(r=>r.sart)).size>1,cokBina:new Set(rows.map(r=>r.bina)).size>1};
+  const ad=l?(l.ad||''):(m.ad||'');
+  document.body.insertAdjacentHTML('beforeend',`<div class="modal-bg" id="ihtOzModal" onclick="if(event.target===this)ihtOzKapat()"><div class="modal" style="max-width:600px">
+    <div class="modal-head"><h3>Özel Kod Seç</h3><button class="mini-btn" onclick="ihtOzKapat()">x</button></div>
+    <div class="modal-body">
+      <p style="margin:0 0 10px;font-size:13px"><b>${esc(ad)}</b></p>
+      <div class="frow"><input id="ihtOzQ" data-guard="off" value="${esc(_IHTOZ.q)}" placeholder="Özel kod veya kat ara..." oninput="_IHTOZ.q=this.value;ihtOzCiz()"></div>
+      <div class="iht-oz-arac"><button type="button" class="btn btn-ghost" onclick="ihtOzTumu(true)" title="Görünen kodları seçer; siparişte ya da başka listede geçenler atlanır">Tümünü Seç</button>
+        <button type="button" class="btn btn-ghost" onclick="ihtOzTumu(false)">Seçimi Temizle</button><span class="t-meta" id="ihtOzTop"></span></div>
+      <div class="iht-oz-liste" id="ihtOzListe"></div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-ghost" onclick="ihtOzKapat()">Vazgeç</button>
+      ${l?'':`<button class="btn btn-ghost" onclick="ihtOzKodsuz()" title="Ürünü kod seçmeden ekler, miktarı siz yazarsınız">Kodsuz Ekle</button>`}
+      <button class="btn btn-add" onclick="ihtOzUygula()">${l?'Uygula':'Seçilenleri Ekle'}</button></div></div></div>`);
+  setModalGuard(()=>false,ihtOzKapat);
+  ihtOzCiz();
+  setTimeout(()=>{ const e=document.getElementById('ihtOzQ'); if(e) e.focus(); },0);
+  return true;
+}
+function ihtOzKapat(){ const e=document.getElementById('ihtOzModal'); if(e) e.remove(); window._modalGuard=null; _IHTOZ=null; }
+function ihtOzGorunen(){
+  const O=_IHTOZ, q=norm(O.q||'').trim(), k=ktopKey(O.q||'');
+  return O.rows.map((r,j)=>[r,j]).filter(([r])=>!q||ktopKey(r.kod).includes(k)||norm(r.katId?lokPath(r.katId)||'':'').includes(q));
+}
+function ihtOzCiz(){
+  const O=_IHTOZ, box=document.getElementById('ihtOzListe'); if(!O||!box) return;
+  const g=ihtOzGorunen();
+  box.innerHTML=g.map(([r,j])=>{
+    const alt=[O.cokBina?r.bina:'',r.katId?lokPath(r.katId)||'':'kat tanımsız',O.cokSart?r.sart:''].filter(Boolean).join(' · ');
+    const not=r.listede?r.listede+'. satırda var':r.yok?'şartname kaleminde yok':r.kul;
+    return `<div class="iht-oz-r${r.on?' on':''}${r.listede?' pasif':''}"><label><input type="checkbox" ${r.on?'checked':''} ${r.listede?'disabled':''} onchange="ihtOzSec(${j},this.checked)">
+      <span><b>${esc(r.kod)}</b><i>${esc(alt)}</i></span></label>${not?`<em title="${esc(not)}">${esc(not)}</em>`:''}
+      <input class="num" inputmode="decimal" value="${r.qty||''}" ${r.listede?'disabled':''} title="Bu kod için istenen miktar" oninput="ihtOzMik(${j},this.value)"></div>`; }).join('')
+    ||'<div class="t-meta" style="padding:20px;text-align:center">Eşleşen kod yok</div>';
+  ihtOzTop();
+}
+function ihtOzTop(){ const O=_IHTOZ, e=document.getElementById('ihtOzTop'); if(!O||!e) return;
+  const s=O.rows.filter(r=>r.on); e.textContent=`${fmtNum(s.length)} / ${fmtNum(O.rows.length)} kod · toplam ${fmtNum(Math.round(ozelPayToplam(s)*1000)/1000)}`; }
+function ihtOzSec(j,on){ const O=_IHTOZ; if(!O) return; O.rows[j].on=!!on;
+  const box=document.getElementById('ihtOzListe'), y=box?box.scrollTop:0; ihtOzCiz(); if(box) box.scrollTop=y; }
+function ihtOzMik(j,v){ if(_IHTOZ){ _IHTOZ.rows[j].qty=ihtSayi(v); ihtOzTop(); } }
+function ihtOzTumu(on){ if(!_IHTOZ) return;
+  ihtOzGorunen().forEach(([r])=>{ if(!r.listede&&(!on||!r.kul)) r.on=on; }); ihtOzCiz(); }
+function ihtOzKodsuz(){ const m=_IHTOZ&&_IHTOZ.m; ihtOzKapat(); if(m) ihtPickAdd(m.src,m.id,true); }
+function ihtOzUygula(){
+  const O=_IHTOZ; if(!O||!_IHT) return;
+  const sec=O.rows.filter(r=>r.on), i=O.i, l=i==null?null:_IHT.lines[i];
+  if(i!=null&&(!l||l.id!==O.lineId)){ ihtOzKapat(); toast('Satır bulunamadı','err'); return; }
+  if(!l&&!sec.length){ toast('En az bir kod seçin ya da Kodsuz Ekle\'ye basın','err'); return; }
+  if(sec.some(r=>!(r.qty>0))){ toast('Seçilen her kodun miktarı 0\'dan büyük olmalı','err'); return; }
+  if(l&&!sec.length){ delete l.ozelPay; ihtOzKapat(); ihtRenderLines(); toast('Özel kodlar kaldırıldı - miktar olduğu gibi kaldı'); return; }
+  // coklu sartnamede sartnameye, digerinde kata gore ayri satir
+  const kip=ihtSartKip(_IHT), gr=new Map();
+  sec.forEach(r=>{ const a=r.bina+'|@|'+(kip?r.sart:r.katId); let g=gr.get(a);
+    if(!g){ g={bina:r.bina,sart:kip?r.sart:'',katId:kip?'':r.katId,pay:[]}; gr.set(a,g); } g.pay.push({kod:r.kod,qty:r.qty}); });
+  const top=p=>String(Math.round(ozelPayToplam(p)*1000)/1000);
+  const hedefle=(y,g)=>{ if(g.bina) y.bina=g.bina; if(g.sart) y.sart=g.sart;
+    if(g.katId){ const n=getLok(g.katId); y.katId=g.katId; y.kat=(n&&n.name)||''; y.kot=(n&&n.kot!=null)?n.kot:''; delete y.katlar; }
+    y.ozelPay=g.pay; y.qty=top(g.pay); return y; };
+  const gruplar=[...gr.values()], yer=[];
+  if(l){
+    _IHT.lines.splice(i,1,...gruplar.map((g,j)=>hedefle({...JSON.parse(JSON.stringify(l)),id:j?uid():l.id},g)));
+    gruplar.forEach((_,j)=>yer.push(i+j));
+  }else{
+    const m=O.m;
+    gruplar.forEach(g=>{
+      // ayni urunun ayni hedefteki kodlu satiri varsa kodlar ona eklenir
+      const v=_IHT.lines.findIndex(y=>y.matId===m.id&&ozelPaylari(y).length&&!ihtCokluKat(y)&&!ozelPayUyumsuz({ozelPay:y.ozelPay,qty:ihtSayi(y.qty)})
+        &&(y.bina||'')===g.bina&&(kip?ihtSatirSart(y,_IHT)===g.sart:(y.katId||'')===g.katId));
+      if(v>=0){ const y=_IHT.lines[v]; y.ozelPay=[...y.ozelPay,...g.pay]; y.qty=top(y.ozelPay); yer.push(v); return; }
+      const y={id:uid(),matId:m.id,matSrc:m.src,code:m.kod||'',ad:m.ad||'',marka:m.marka||'',birim:m.birim||'',qty:'',bina:g.bina,katId:'',kat:'',konum:'',not:''};
+      yer.push(ihtSatirYerlestir(y,!!g.sart)); hedefle(y,g);
+    });
+  }
+  ihtOzKapat(); ihtRenderLines(); yer.forEach(ihtSatirVurgula);
+  const box=document.getElementById('ihtPickQ'); if(box) box.focus();
+  toast(fmtNum(sec.length)+' özel kod '+fmtNum(gruplar.length)+' satıra yazıldı');
+}
+// urun adinin altindaki rozet / dugme
+function ihtOzHucre(l,i,var_){
+  const p=ozelPaylari(l);
+  if(!p.length) return var_?`<button type="button" class="iht-oz-ek" onclick="ihtOzAc(null,${i})">+ Özel kod seç</button>`:'';
+  const t=ozelPayToplam(p), fark=Math.abs(t-ihtSayi(l.qty))>1e-9;
+  return `<button type="button" class="iht-oz-cip" onclick="ihtOzAc(null,${i})" title="${esc(ihtOzMetin(p))}">${p.slice(0,4).map(x=>`<span>${esc(ihtOzMetin([x]))}</span>`).join('')}${p.length>4?`<span>+${p.length-4}</span>`:''}</button>${
+    fark?`<div class="iht-uyari" style="font-size:11px">&#9888; kodların toplamı ${fmtNum(t)}</div>`:''}`;
+}
+// bina / sartname degisince o hedefe ait olmayan kodlar satirdan duser
+function ihtOzSuz(l,sart){
+  const p=ozelPaylari(l); if(!p.length) return 0;
+  const u=sart===null?new Set():new Set(ihtOzAdaylar(l.matId,l.matSrc,l.bina||'',sart).map(r=>ktopKey(r.kod)));
+  const k=p.filter(x=>u.has(ktopKey(x.kod)));
+  if(k.length) l.ozelPay=k; else delete l.ozelPay;
+  return p.length-k.length;
+}
+
 function ihtLineRows(){
-  const kip=ihtSartKip(_IHT);
+  const kip=ihtSartKip(_IHT), ozD={}, ozVar=l=>!!l.matId&&(!l.matSrc||l.matSrc==='proje')&&(ozD[l.bina||'']||(ozD[l.bina||'']=ihtOzDizin(l.bina||'')))(l.matId).length>0;
   return (_IHT.lines||[]).map((l,i)=>{
     const img=ihtLineImg(l);
     // uyari yalnizca DOLU satirda anlamli - hazir bekleyen bos satir sari boyanmasin
@@ -55581,10 +55775,10 @@ function ihtLineRows(){
       <td class="tl-img">${img?`<img class="tut-thumb" draggable="false" src="${esc(img)}" onclick="lightbox('${esc(img)}')" title="Kütüphanedeki fotoğraf">`
         :`<div class="tut-thumb-ph" title="Fotoğraf yok. Kütüphaneden seçilen ürünlerin fotoğrafı otomatik gelir."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15l-5-5L5 21M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><circle cx="9" cy="9" r="2"/></svg></div>`}</td>
       <td style="width:108px"><input value="${esc(l.code||'')}" placeholder="ürün kodu" onchange="ihtSetLine(${i},'code',this.value.trim())"></td>
-      <td><input value="${esc(l.ad||'')}" placeholder="malzeme adı ve özelliği" onchange="ihtSetLine(${i},'ad',this.value.trim())">${(()=>{ const g=l.matId?gorAd(l):''; return (g&&g!==l.ad)?`<div class="t-meta" style="font-size:11px;margin-top:3px" title="Üst çubuktaki ad seçimine göre ekrandaki ad - kayıtlı ad kutudaki">${esc(g)}</div>`:''; })()}</td>
+      <td><input value="${esc(l.ad||'')}" placeholder="malzeme adı ve özelliği" onchange="ihtSetLine(${i},'ad',this.value.trim())">${(()=>{ const g=l.matId?gorAd(l):''; return (g&&g!==l.ad)?`<div class="t-meta" style="font-size:11px;margin-top:3px" title="Üst çubuktaki ad seçimine göre ekrandaki ad - kayıtlı ad kutudaki">${esc(g)}</div>`:''; })()}${ihtOzHucre(l,i,ozVar(l))}</td>
       <td style="width:104px"><input value="${esc(l.marka||'')}" placeholder="marka" onchange="ihtSetLine(${i},'marka',this.value.trim())"></td>
       <td style="width:74px"><input value="${esc(l.birim||'')}" placeholder="adet" onchange="ihtSetLine(${i},'birim',this.value.trim())"></td>
-      <td style="width:84px"><input class="num" value="${esc(l.qty==null?'':String(l.qty))}" placeholder="0" oninput="ihtSetLine(${i},'qty',this.value);ihtUpdateTotals()"></td>
+      <td style="width:84px"><input class="num" value="${esc(l.qty==null?'':String(l.qty))}" placeholder="0" oninput="ihtSetLine(${i},'qty',this.value);ihtUpdateTotals()" ${ozelPaylari(l).length?'onchange="ihtRenderLines()"':''}></td>
       <td style="width:132px">${ihtBinaCell(l,i)}</td>
       <td style="width:${kip?236:132}px">${kip?ihtSartSatirCell(l,i):ihtKatCell(l,i)}</td>
       <td style="width:150px"><input value="${esc(l.konum||'')}" placeholder="oda / aks (isteğe bağlı)" onchange="ihtSetLine(${i},'konum',this.value.trim())"></td>
@@ -55634,7 +55828,7 @@ function ihtBinaEsler(x,bina){ return !bina || x.bina===bina || ((x.lines||[]).s
 function ihtAramaEsler(x,q){
   if(!q) return true;
   return matchText([x.kod,x.ad,x.bina,...ihtSartlar(x),ihtIstenenFirmaAd(x),ihtIstenenFirmaKisa(x),x.aciklama,x.olusturan,kisiAd(x.olusturan),
-    ...((x.lines||[]).map(l=>[l.ad,l.code,l.marka,l.bina,l.kat,l.konum].filter(Boolean).join(' ')))].join(' '),q);
+    ...((x.lines||[]).map(l=>[l.ad,l.code,l.marka,l.bina,l.kat,l.konum,ozelPayKodlari(l).join(' ')].filter(Boolean).join(' ')))].join(' '),q);
 }
 function ihtFiltreVar(){ return !!(IHTV.q||IHTV.bina||IHTV.durum); }
 function ihtFiltreTemizle(){ IHTV.q=''; IHTV.bina=''; IHTV.durum=''; render(); }
@@ -55766,7 +55960,7 @@ function openIhtiyacDetay(id){
   const ls=ihtCiktiSatirlari(x), tt=ihtTotals(x);
   const satirlar=ls.length?ls.map((l,i)=>`<tr>
       <td class="tl-no">${i+1}</td>
-      <td>${esc(gorAd(l)||l.ad||'-')}${(()=>{ const alt=gorAlt(l); return alt?`<div class="t-meta" style="font-size:11px">${esc(Array.isArray(alt)?alt.join(' · '):alt)}</div>`:''; })()}${l.code?`<div class="t-meta" style="font-size:11px;font-family:var(--mono)">${esc(l.code)}${l.marka?' · '+esc(l.marka):''}</div>`:''}</td>
+      <td>${esc(gorAd(l)||l.ad||'-')}${(()=>{ const alt=gorAlt(l); return alt?`<div class="t-meta" style="font-size:11px">${esc(Array.isArray(alt)?alt.join(' · '):alt)}</div>`:''; })()}${l.code?`<div class="t-meta" style="font-size:11px;font-family:var(--mono)">${esc(l.code)}${l.marka?' · '+esc(l.marka):''}</div>`:''}${ozelPaylari(l).length?`<div class="iht-oz-det">${esc(ihtOzMetin(l.ozelPay))}</div>`:''}</td>
       <td class="t-qty">${fmtNum(ihtSayi(l.qty))}${l.birim?' <span style="color:var(--mute)">'+esc(l.birim)+'</span>':''}</td>
       <td class="t-meta">${esc([l.bina,l.sart,l.kat,ihtKotMetni(l),l.konum].filter(Boolean).join(' · ')||'-')}</td>
       <td class="t-meta">${esc(l.not||'')}</td>
@@ -56093,7 +56287,7 @@ function ihtPickSartAnahtar(){
 }
 function setIhtPickSart(on){ _IHTPICKSART=!!on; ihtPickFilter(); }
 function openIhtMatPick(hedef){
-  _IHTPICKSART=true; _VAP={};
+  _IHTPICKSART=true; _VAP={}; _IHTOZARA=null;
   _IHTPICKHEDEF=(typeof hedef==='number'&&_IHT&&_IHT.lines[hedef])?hedef:null;
   const kaynaklar=tutKaynaklar();
   if(!kaynaklar.length){
@@ -56115,7 +56309,7 @@ function openIhtMatPick(hedef){
       <div class="modal-body">
         ${seg}
         ${ihtPickSartAnahtar()}
-        <div class="frow"><input id="ihtPickQ" data-guard="off" placeholder="Malzeme adı, ürün kodu, marka veya barkod ara..." oninput="ihtPickFilter()"></div>
+        <div class="frow"><input id="ihtPickQ" data-guard="off" placeholder="Malzeme adı, ürün kodu, özel kod, marka veya barkod ara..." oninput="ihtPickFilter()"></div>
         <div class="tut-pick" id="ihtPickList">${ihtPickRows('')}</div>
         <p class="t-meta" style="margin-top:9px;font-size:11.5px">${hd===null
           ?`Tıklanan ürün listeye eklenir; <b>kod, ad, marka, birim ve fotoğraf</b> kütüphaneden gelir. <b>Miktar ile bina/kat</b> alanlarını siz doldurursunuz${(_IHT&&_IHT.bina)?` - bina "<b>${esc(_IHT.bina)}</b>" olarak ön dolar`:''}. Pencere açık kalır, birden fazla ürün ekleyebilirsiniz.`
@@ -56138,7 +56332,17 @@ function ihtPickRows(q){
   // havuz: sekme + sartname suzgecinden gecen hepsi - aile satiri yalniz bunlari sunar
   const havuz=secili.flatMap(k=>(sartSuz&&k.src==='proje')?tutSecimItems(k).filter(sartSuz):tutSecimItems(k));
   // aramada alaka sirasi, aramasizken ada gore (bkz. pickSirala)
-  const mats=pickSirala(havuz.slice(),q);
+  let mats=pickSirala(havuz.slice(),q);
+  /* OZEL KOD ile arama: yazilan kod bir urunun sartname kalemindeki ozel kodsa o urun EN USTE
+     gelir, yalnizca harf sirasi tutan alakasiz sonuclar (acScore >= 1000) elenir. */
+  const ozKod=_IHTOZARA||(_IHTOZARA=ihtOzDizin(_IHT.bina||'')), ozT=new Map(), qk=ktopKey(q);
+  if(qk.length>=4) havuz.forEach(m=>{ if(m.src!=='proje') return;
+    const l=ozKod(m.id), k=l.find(x=>ktopKey(x)===qk)||l.find(x=>ktopKey(x).includes(qk)); if(k) ozT.set(m.id,k); });
+  if(ozT.size){ const nq=norm(q).trim(), tut=m=>m.src==='proje'&&ozT.has(m.id);
+    mats=[...havuz.filter(tut).sort((a,b)=>(ktopKey(ozT.get(b.id))===qk)-(ktopKey(ozT.get(a.id))===qk)||(a.ad||'').localeCompare(b.ad||'','tr')),
+      ...mats.filter(m=>!tut(m)&&acScore(norm(m.ara),nq)<1000)]; }
+  const ozYazi=m=>{ if(m.src!=='proje') return ''; const n=ozKod(m.id).length, k=ozT.get(m.id);
+    return n?`<i class="pk-oz">${k?'Özel kod: '+esc(k)+(n>1?' · toplam '+fmtNum(n)+' kod':''):fmtNum(n)+' özel kod'}</i>`:''; };
   if(!mats.length) return `<div style="padding:22px;text-align:center;color:var(--mute);font-size:12.5px">${sartSuz
     ?(q?'Seçili şartnamelerde eşleşen ürün yok':'Seçili şartnamelerde ürün yok')+' - üstteki süzgeci kapatıp tüm kütüphanede arayabilirsiniz'
     :(q?'Eşleşen ürün yok':'Bu kütüphane boş')}</div>`;
@@ -56148,14 +56352,14 @@ function ihtPickRows(q){
   return vaPickHtml(mats,havuz,{rozet,yenile:'ihtPickFilter',cagri:(src,id)=>`ihtPickAdd('${src}','${id}')`,
     satir:m=>`<div class="tut-pick-row" onclick="ihtPickAdd('${m.src}','${m.id}')">
       ${m.img?`<img class="tut-thumb" src="${esc(m.img)}">`:`<div class="tut-thumb-ph"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15l-5-5L5 21M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><circle cx="9" cy="9" r="2"/></svg></div>`}
-      <div class="pk-name">${esc(m.ad||'-')}<i>${esc([m.kod,m.marka,m.birim,m.ek].filter(Boolean).join(' · ')||'kod yok')}</i></div>
+      <div class="pk-name">${esc(m.ad||'-')}<i>${esc([m.kod,m.marka,m.birim,m.ek].filter(Boolean).join(' · ')||'kod yok')}</i>${ozYazi(m)}</div>
       ${rozet?`<span class="pk-src" style="color:${(tutKaynakTanim(m.src)||{}).renk||'var(--dim)'}">${esc((tutKaynakTanim(m.src)||{}).label||m.src)}</span>`:''}
       <span class="pk-add">+ Ekle</span>
     </div>`});
 }
 function ihtPickFilter(){ const q=(document.getElementById('ihtPickQ')||{}).value||'';
   const box=document.getElementById('ihtPickList'); if(box)box.innerHTML=ihtPickRows(q.trim()); }
-function ihtPickAdd(src,matId){
+function ihtPickAdd(src,matId,kodsuz){
   if(!_IHT)return;
   const m=tutKaynakBul(src,matId); if(!m){ toast('Ürün bulunamadı','err'); return; }
   /* DEGISTIRME KIPI: yalnizca URUN KIMLIGI yazilir. Miktar, bina/kat, konum
@@ -56168,6 +56372,7 @@ function ihtPickAdd(src,matId){
     const eskiAd=l.ad||'';
     l.matId=m.id; l.matSrc=m.src; l.code=m.kod||''; l.ad=m.ad||'';
     l.marka=m.marka||''; l.birim=m.birim||'';
+    delete l.ozelPay;   // kodlar eski urunundu
     ihtSartOtoDoldur();
     _IHTPICKHEDEF=null;
     closeModal();
@@ -56175,6 +56380,11 @@ function ihtPickAdd(src,matId){
     ihtSatirVurgula(i);
     toast((i+1)+'. satır değiştirildi'+(eskiAd?': '+eskiAd+' -> '+(m.ad||''):''));
     return;
+  }
+  // sartnamede ozel kodu olan urun: once hangi kodlar icin istendigi secilir
+  if(!kodsuz&&m.src==='proje'){
+    const q=((document.getElementById('ihtPickQ')||{}).value||'').trim();
+    if(ihtOzAc(m,null,q)) return;
   }
   const line={ id:uid(), matId:m.id, matSrc:m.src, code:m.kod||'', ad:m.ad||'',
     marka:m.marka||'', birim:m.birim||'', qty:'', bina:_IHT.bina||'', katId:'', kat:'', konum:'', not:'' };
@@ -56216,7 +56426,7 @@ function ihtSatirYerlestir(line,sartSabit){
 function ihtSatirBirlestir(line){
   if(!line.matId) return -1;
   const i=_IHT.lines.findIndex(l=>ihtDolu(l)&&l.matId===line.matId&&(l.matSrc||'')===(line.matSrc||'')
-    &&!ihtCokluKat(l)&&(l.bina||'')===(line.bina||'')&&(l.katId||'')===(line.katId||'')&&(l.kat||'')===(line.kat||'')
+    &&!ihtCokluKat(l)&&!ozelPaylari(l).length&&(l.bina||'')===(line.bina||'')&&(l.katId||'')===(line.katId||'')&&(l.kat||'')===(line.kat||'')
     &&(l.konum||'')===(line.konum||'')&&(l.sart||'')===(line.sart||'')&&String(l.not||'').trim()===String(line.not||'').trim());
   if(i<0) return -1;
   _IHT.lines[i].qty=String(Math.round((ihtSayi(_IHT.lines[i].qty)+ihtSayi(line.qty))*1000)/1000);
@@ -58288,15 +58498,15 @@ function exportIhtiyacXlsx(id){
      Ilk 13 sutunun adi ve yeri DEGISMEDI, yeniler sona eklendi. */
   const gruplar=ihtPdfGrupla(ls);
   const rows=[['sira','urun_kodu','malzeme','marka','birim','miktar','bina','kat','kot','konum','kutuphane','not','sartname_kodu',
-    'kategori','standart','agirlik_kg','teknik_bilgi','gorsel_linki','sartname_dagilimi']];
+    'kategori','standart','agirlik_kg','teknik_bilgi','gorsel_linki','sartname_dagilimi','ozel_kod']];
   let n=0;
   gruplar.forEach(g=>g.satirlar.forEach(l=>{ const k=kunye.get(l);
     rows.push([++n,k.kod||'',k.ad||'',markaMetni(k),k.birim||l.birim||'',ihtSayi(l.qty),
       l.bina||'',l.kat||'',ihtKot(l),l.konum||'',kaynakAd(l.matSrc),l.not||'',sartKod.get(l).join(', '),
       k.kategori||'',k.standart||'',kg(k.agirlikKg),teknikMetni(k),gorsel(k.img),
-      ihtSartDagilim(l,x).map(d=>d.kod+(d.qty==null?'':': '+fmtNum(d.qty))).join('; ')]); }));
+      ihtSartDagilim(l,x).map(d=>d.kod+(d.qty==null?'':': '+fmtNum(d.qty))).join('; '),ihtOzMetin(ozelPaylari(l))]); }));
   const ws=XLSX.utils.aoa_to_sheet(rows);
-  genislik(ws,[6,16,44,16,9,10,14,16,10,22,14,26,44,18,24,11,50,40,50]);
+  genislik(ws,[6,16,44,16,9,10,14,16,10,22,14,26,44,18,24,11,50,40,50,40]);
   suzgec(ws,rows); linkle(ws,rows,17);
 
   // ---- URUN OZETI (OZET ciktisi) ----
@@ -58475,8 +58685,8 @@ async function exportIhtiyacTalepXlsx(id){
       const k=ihtPdfKunye(l);
       const a=(l.matId?'k|@|'+(l.matSrc||'')+'|@|'+l.matId:'e|@|'+norm(k.kod||'')+'|@|'+norm(k.ad||''))+'|@|'+norm(satirBina(l))+'|@|'+(l.sart||'');
       let g=harita.get(a);
-      if(!g){ g={k,l,bina:satirBina(l),qty:0,notlar:[],kodlar:[]}; harita.set(a,g); sira.push(g); }
-      g.qty+=ihtSayi(l.qty);
+      if(!g){ g={k,l,bina:satirBina(l),qty:0,notlar:[],kodlar:[],oz:[]}; harita.set(a,g); sira.push(g); }
+      g.qty+=ihtSayi(l.qty); g.oz.push(...ozelPaylari(l));
       const n=String(l.not||'').trim(); if(n&&!g.notlar.includes(n)) g.notlar.push(n);
       if(secSart.size) ihtSatirSartKodlari(l).forEach(c=>{ if(secSart.has(c)&&!g.kodlar.includes(c)) g.kodlar.push(c); });
     });
@@ -58496,7 +58706,7 @@ async function exportIhtiyacTalepXlsx(id){
       const erp=(k.kod&&S.kodla.get(ihtTalepKat(k.kod)))||S.adla.get(ihtTalepKat(k.tamAd||k.ad))||S.adla.get(ihtTalepKat(k.ad))||null;
       if(erp) eslesen++;
       const marka=(k.marka||[]).join(', ');
-      const notu=[(!erp&&k.kod)?'Kod: '+k.kod:'', marka?'Marka: '+marka:'', ...g.notlar].filter(Boolean).join(' · ');
+      const notu=[(!erp&&k.kod)?'Kod: '+k.kod:'', marka?'Marka: '+marka:'', g.oz.length?'Özel kod: '+ihtOzMetin(g.oz):'', ...g.notlar].filter(Boolean).join(' · ');
       const bina=g.bina;
       return [erp?erp.ad:(k.ad||''), erp?erp.kod:'', Math.round(g.qty*1000)/1000, birim(k.birim||g.l.birim),
         aktivite, binaKat.get(ihtTalepKat(bina))||bina, imalat?'':g.kodlar.join(', '), notu];
@@ -58537,7 +58747,7 @@ async function exportIhtiyacTalepXlsx(id){
    - Malzeme satirlari: sablondaki ornek satirlar silinir, listedeki urun sayisi kadar satir
      acilir; alttaki hukum ve imza satirlari birlestirmeleriyle birlikte kayar.
        A sira · B TAM RESMI AD ("RU / EN" - ekrandaki ad modundan bagimsiz, belge Rusca okunur)
-       C birim "м / m" · F Запрошено от BYKARA = istenen miktar · G sartname kodu · J not
+       C birim "м / m" · F Запрошено от BYKARA = istenen miktar · G sartname kodu · J ozel kodlar + not
    - D (КС-2 hacmi), E (verilen), H (АКТ ВК), I (АПП) BOS kalir: bu bilgiler listede yoktur,
      YUEM / ambar doldurur.
    - Baski ust bilgisindeki tutanak no ve tarihi ornek belgeye aittir (№3, 02.10.2026): her
@@ -58632,11 +58842,11 @@ async function exportIhtiyacYuemXlsx(id){
       const sart=sec.size?ihtSatirSartKodlari(l).filter(c=>sec.has(c)).sort().join(', '):'';
       const a=[l.matId?(l.matSrc||'proje')+':'+l.matId:norm(k.kod||'')+'|'+norm(ad),birimKey(birim),sart].join('|@|');
       let g=harita.get(a);
-      if(!g){ g={ad,birim:ihtYuemBirim(birim),qty:0,sart,notlar:[]}; harita.set(a,g); }
-      g.qty+=ihtSayi(l.qty);
+      if(!g){ g={ad,birim:ihtYuemBirim(birim),qty:0,sart,notlar:[],oz:[]}; harita.set(a,g); }
+      g.qty+=ihtSayi(l.qty); g.oz.push(...ozelPaylari(l));
       const n=String(l.not||'').trim(); if(n&&!g.notlar.includes(n)) g.notlar.push(n);
     });
-    const satirlar=[...harita.values()].map(g=>({ad:g.ad,birim:g.birim,qty:Math.round(g.qty*1000)/1000,sart:g.sart,not:g.notlar.join(' · ')}));
+    const satirlar=[...harita.values()].map(g=>({ad:g.ad,birim:g.birim,qty:Math.round(g.qty*1000)/1000,sart:g.sart,not:[ihtOzMetin(g.oz),...g.notlar].filter(Boolean).join(' · ')}));
     const kod=ihtKodGoster(x), sipNo=kod?kod.replace(/^.*-LST-/,''):ihtKodTarih(x.tarih);
     const out=ihtYuemDoldur(_ihtYuemSablon,sipNo,satirlar);
     blobIndir(new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),
@@ -58803,12 +59013,19 @@ function ihtOzetKatMetni(hedefler,binaGizle){
 /* dag: satirin sartname dagilimi (ihtSartDagilim). Her kod kunyenin altinda KENDI satirini
    alir; ad + kunye + teknik ile birlikte sabit yukseklige sigmiyorsa satir buyur. */
 const IHT_SD_SATIR_MM=2.8;    // bir dagilim satiri (6pt x 1.3)
+/* Satirin ozel kodlari (kat detayi): sarilan metin; satir sayisi comert tahmin edilir (6pt) */
+function ihtOzSatirlari(l){
+  const p=ozelPaylari(l); if(!p.length) return 0;
+  const uz=Math.max(...p.map(x=>ihtOzMetin([x]).length))+2;
+  return Math.ceil(p.length/Math.max(1,Math.floor(ihtAdGenisligi('detay')/(uz*1.35))));
+}
 function ihtDetaySatirYuksekligi(l,dag){
+  const oz=ihtOzSatirlari(l);
   let gerek=ihtOdaSatirlari(ihtOdalar(l))*IHT_ODA_SATIR_MM+IHT_ODA_PAY_MM;
-  if(dag&&dag.length){
+  if((dag&&dag.length)||oz){
     const k=ihtPdfKunye(l), ad=ihtAdOlcu(k.ad,ihtAdGenisligi('detay'));
     // ad satirlari + kunye (4.6mm) + teknik (3.8mm) + dagilim + satirin 3mm ic dolgusu
-    gerek=Math.max(gerek, ad.satir*ad.pt*0.3528*1.2+4.6+(k.tek.length?3.8:0)+0.9+dag.length*IHT_SD_SATIR_MM+3);
+    gerek=Math.max(gerek, ad.satir*ad.pt*0.3528*1.2+4.6+(k.tek.length?3.8:0)+0.9+(((dag&&dag.length)||0)+oz)*IHT_SD_SATIR_MM+(oz?0.9:0)+3);
   }
   return Math.max(IHT_ROW_MM, Math.ceil(gerek*2)/2);   // yarim mm'ye yuvarla
 }
@@ -59303,6 +59520,8 @@ body{margin:0;background:var(--pg);color:var(--tx);
 /* SARTNAME DAGILIMI: her sartname kendi satirinda, kod + adet (bkz. ihtSartDagilim) */
 .r .sd{margin-top:.9mm;font-size:6pt;line-height:1.3;color:var(--mu)}
 .r .sd div{height:${IHT_SD_SATIR_MM}mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .oz{margin-top:.9mm;font-size:6pt;line-height:${IHT_SD_SATIR_MM}mm;color:var(--ink);font-weight:600}
+.r .oz span{display:inline-block;margin-right:2mm;white-space:nowrap}
 .r .sd b{font-weight:600;color:var(--ink);margin-left:1.6mm}
 /* ISTENEN ADET: kutusuz. Punto ve kalinlik onu zaten sayfanin en gurultulu
    ogesi yapiyor; cerceve eklemek sade gorunume aykiriydi. */
@@ -59415,6 +59634,7 @@ function ihtPdfRow(l,sira,hedefMetni,yukseklik,kip,dag){
       <div class="sub">${kunye}</div>
       ${teknik?`<div class="tk">${teknik}</div>`:''}
       ${dag&&dag.length?`<div class="sd">${dag.map(d=>`<div>${esc(d.kod)}${d.qty==null?'':`<b>${fmtNum(d.qty)} ${esc(k.birim||l.birim||'adet')}</b>`}</div>`).join('')}</div>`:''}
+      ${kip==='detay'&&ozelPaylari(l).length?`<div class="oz">${l.ozelPay.map(p=>`<span>${esc(ihtOzMetin([p]))}</span>`).join('')}</div>`:''}
     </div>
     <div class="dst">${hedefIc}</div>
     <div class="qty"><b>${adet}</b><span>${esc(k.birim||l.birim||'adet')}</span></div>
@@ -69062,7 +69282,7 @@ function cmdkIndexKur(){
         meta:[x.kod?x.ad:'',typeof x.bina==='string'?x.bina:'',guv(()=>ihtIstenenFirmaAd(x),''),fmtDate(x.tarih),(x.lines||[]).length+' satır'].filter(Boolean).join(' / '),
         go:()=>{ openIhtiyac(); IHTV.q=x.kod||x.ad||''; render(); }},
         [x.kod,x.ad,typeof x.bina==='string'?x.bina:'',x.aciklama,guv(()=>kisiAd(x.olusturan),''),...guv(()=>ihtSartlar(x),[]),
-         ...(x.lines||[]).map(l=>[l.ad,l.code,l.marka,l.bina,l.kat,l.konum].filter(Boolean).join(' '))],'ihtiyaç listesi talep malzeme'));
+         ...(x.lines||[]).map(l=>[l.ad,l.code,l.marka,l.bina,l.kat,l.konum,ozelPayKodlari(l).join(' ')].filter(Boolean).join(' '))],'ihtiyaç listesi talep malzeme'));
     }
   }
   if(DB&&DB.gecici&&canSee('gecici')){
