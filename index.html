@@ -55789,6 +55789,7 @@ function openIhtiyacDetay(id){
       <div class="modal-foot">
         <button class="btn btn-ghost" onclick="exportIhtiyacXlsx('${x.id}')">${icoXls()} Excel</button>
         <button class="btn btn-ghost" onclick="exportIhtiyacTalepXlsx('${x.id}')" title="Satın alma ekibi için: ERP talep şablonu doldurulmuş olarak iner">${icoXls()} Satın Alma Excel</button>
+        <button class="btn btn-ghost" onclick="exportIhtiyacYuemXlsx('${x.id}')" title="YUEM (Yugelektromontaj) malzeme tutanağı: şablon listedeki ürünlerle doldurulmuş olarak iner">${icoXls()} YUEM Format</button>
         <button class="btn btn-ghost" onclick="printIhtiyacPdf('${x.id}','detay')">${icoIhtPdf()} PDF Kat Detayı</button>
         <button class="btn btn-ghost" onclick="printIhtiyacPdf('${x.id}','ozet')">${icoIhtOzet()} PDF Özet</button>
         <button class="btn btn-add" onclick="closeModal()">Kapat</button></div></div></div>`);
@@ -56031,6 +56032,7 @@ function renderIhtiyacForm(){
       <button class="btn btn-ghost" style="margin-right:auto" onclick="ihtCancelForm()">${icoArr('left')} Vazgeç</button>
       <button class="btn btn-ghost" onclick="exportIhtiyacXlsx(null)" title="Kaydetmeden de aktarılabilir">${icoXls()} Excel'e Aktar</button>
       <button class="btn btn-ghost" onclick="exportIhtiyacTalepXlsx(null)" title="Satın alma ekibi için: ERP talep şablonu doldurulmuş olarak iner (aynı ürün bina ve şartname başına tek satır) - kaydetmeden de alınabilir">${icoXls()} Satın Alma Excel</button>
+      <button class="btn btn-ghost" onclick="exportIhtiyacYuemXlsx(null)" title="YUEM (Yugelektromontaj) malzeme tutanağı: şablon listedeki ürünlerle doldurulmuş olarak iner - kaydetmeden de alınabilir">${icoXls()} YUEM Format</button>
       <button class="btn btn-ghost" onclick="printIhtiyacPdf(null,'detay')" title="Malzemeler bina/kat kümelerine ayrılır - kaydetmeden de alınabilir">${icoIhtPdf()} PDF Kat Detayı</button>
       <button class="btn btn-ghost" onclick="printIhtiyacPdf(null,'ozet')" title="Aynı ürün tek satırda, miktarlar toplanır - kaydetmeden de alınabilir">${icoIhtOzet()} PDF Özet</button>
       <button class="btn btn-add" id="iht_kaydet" onclick="saveIhtiyac()">Kaydet</button>
@@ -58524,6 +58526,126 @@ async function exportIhtiyacTalepXlsx(id){
       +(parcalar.length>1?' ('+parcalar.length+' dosya)':'')+' · '+eslesen+' ERP ürünüyle eşleşti');
     if(taninmayan.size) toast('Şablonda olmayan birim: '+[...taninmayan].join(', ')+' - dosyada düzeltin','err');
   }catch(e){ console.error('Satın alma talebi',e); toast('Satın alma talebi oluşturulamadı: '+((e&&e.message)||e),'err'); }
+}
+
+/* ---------- YUEM FORMAT (AKT / ISTEK KAGIDI) ----------
+   Yugelektromontaj - BYKARA - TSM uclu malzeme devir tutanagi. SABLONUN KENDISI DOLDURULUR
+   (public/YUEM format.xlsx): taraf metinleri, hukumler, imza bloklari, sutun genislikleri ve
+   baski ayari dosyadan gelir; metin degisirse yalniz dosyayi yenilemek yeter.
+   YAZILANLAR:
+   - J1 siparis no: liste kodunun tarih/sira bolumu (BY-LST-03122026 -> 03122026).
+   - Malzeme satirlari: sablondaki ornek satirlar silinir, listedeki urun sayisi kadar satir
+     acilir; alttaki hukum ve imza satirlari birlestirmeleriyle birlikte kayar.
+       A sira · B TAM RESMI AD ("RU / EN" - ekrandaki ad modundan bagimsiz, belge Rusca okunur)
+       C birim "м / m" · F Запрошено от BYKARA = istenen miktar · G sartname kodu · J not
+   - D (КС-2 hacmi), E (verilen), H (АКТ ВК), I (АПП) BOS kalir: bu bilgiler listede yoktur,
+     YUEM / ambar doldurur.
+   - Baski ust bilgisindeki tutanak no ve tarihi ornek belgeye aittir (№3, 02.10.2026): her
+     listeye ayni numara basilmasin diye bos cizgiye cevrilir, elle doldurulur.
+   KAT ve BINA sutunu yoktur: ayni urun + ayni sartname tek satirda toplanir. Sartname yalniz
+   listede SECILI ve urunun gercekten gectigi kodlardir; gecmiyorsa hucre bos kalir. */
+const IHT_YUEM_SABLON='/YUEM%20format.xlsx';
+const IHT_YUEM_ILK=6;                      // ilk malzeme satiri (4 baslik, 5 sutun numaralari)
+let _ihtYuemSablon=null;
+function ihtYuemAd(l,k){
+  let ad=k.ad||'';
+  if(l.matId&&l.matSrc==='gecici'){        // mobilizasyonda Rusca ad ayri alandadir
+    const x=((DB.gecici&&DB.gecici.lib)||[]).find(y=>y&&y.id===l.matId), ru=String((x&&x.adRu)||'').trim();
+    if(ru&&norm(ru)!==norm(ad)&&!/[\u0400-\u04FF]/.test(ad)) ad=ru+' / '+ad;
+  }else if(!l.matId) ad=l.ad||l.code||'';
+  return String(ad).replace(/\s+/g,' ').trim();
+}
+function ihtYuemBirim(s){
+  const t=birimTanim(s); if(!t) return String(s||'').trim();
+  return [...new Set([t.RU,t.TR||t.EN].filter(Boolean))].join(' / ')||t.k;
+}
+/* SAF FONKSIYON: bayt girer, bayt cikar. satirlar: [{ad,birim,qty,sart,not}] */
+function ihtYuemDoldur(bayt,sipNo,satirlar){
+  const cfb=XLSX.CFB.read(bayt,{type:'array'});
+  const oku=yol=>{ const d=XLSX.CFB.find(cfb,yol); if(!d) throw new Error('şablonda '+yol+' yok'); return new TextDecoder().decode(new Uint8Array(d.content)); };
+  const koy=(yol,s)=>XLSX.CFB.utils.cfb_add(cfb,yol,new TextEncoder().encode(s));
+  const SAYFA='/xl/worksheets/sheet1.xml', STIL='/xl/styles.xml';
+  let xml=oku(SAYFA), stil=oku(STIL);
+  const kac=s=>String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const ilk=IHT_YUEM_ILK;
+  // malzeme satirlari, tablonun altindaki ilk tam genislik birlestirmede (3.1 maddesi) biter
+  const alt=Math.min(...[...xml.matchAll(/<mergeCell ref="A(\d+):J\1"\/>/g)].map(m=>+m[1]).filter(r=>r>ilk));
+  const satirRe=/<row r="(\d+)"[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g;
+  const hepsi=[...xml.matchAll(satirRe)].map(m=>({r:+m[1],x:m[0]}));
+  const ornek=hepsi.find(s=>s.r===ilk);
+  if(!isFinite(alt)||!ornek||!/<c r="J1"/.test(xml)) throw new Error('YUEM şablonunun düzeni tanınmadı');
+  const stiller={}; [...ornek.x.matchAll(/<c r="([A-Z]+)\d+"(?: s="(\d+)")?/g)].forEach(m=>{ stiller[m[1]]=m[2]||'0'; });
+  /* Sablon miktari tam sayi bicimiyle gosterir (0,5 -> 1). Kusurlu miktar icin ayni hucre
+     stilinin iki ondalikli (numFmtId 2 = 0.00) kopyasi eklenir. */
+  let ondalik=stiller.F;
+  if(satirlar.some(s=>s.qty%1)){
+    const m=/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/.exec(stil);
+    const xfs=m?(m[2].match(/<xf [^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g)||[]):[], xf=xfs[+stiller.F];
+    if(xf){
+      ondalik=String(xfs.length);
+      stil=stil.replace(m[0],()=>'<cellXfs count="'+(xfs.length+1)+'">'+m[2]+xf.replace(/numFmtId="\d+"/,'numFmtId="2"')+'</cellXfs>');
+      koy(STIL,stil);
+    }
+  }
+  const hucre=(c,r,v)=>{
+    const bas='<c r="'+c+r+'" s="'+((c==='F'&&typeof v==='number'&&v%1)?ondalik:stiller[c])+'"';
+    if(v==null||v==='') return bas+'/>';
+    return typeof v==='number'?bas+'><v>'+v+'</v></c>':bas+' t="inlineStr"><is><t xml:space="preserve">'+kac(v)+'</t></is></c>';
+  };
+  // satir yuksekligi: sablonda 30pt (iki satir yazi); uzun ad / not sigmazsa buyur
+  const kacSatir=(s,en)=>{ let n=1,u=0; String(s||'').split(/\s+/).forEach(w=>{ const b=w.length; if(u&&u+1+b>en){ n++; u=0; } u+=(u?1:0)+b; while(u>en){ n++; u-=en; } }); return n; };
+  const yeni=satirlar.map((s,i)=>{
+    const r=ilk+i, deger={A:i+1,B:s.ad,C:s.birim,F:s.qty||'',G:s.sart,J:s.not};
+    const boy=Math.max(30,15*Math.max(kacSatir(s.ad,44),kacSatir(s.sart,36),kacSatir(s.not,40)));
+    return '<row r="'+r+'" spans="1:26" ht="'+boy+'" customHeight="1">'+Object.keys(stiller).map(c=>hucre(c,r,deger[c])).join('')+'</row>';
+  }).join('');
+  const kay=satirlar.length-(alt-ilk);
+  const tasi=s=>s.x.replace(/^<row r="\d+"/,'<row r="'+(s.r+kay)+'"').replace(/<c r="([A-Z]+)\d+"/g,(_,c)=>'<c r="'+c+(s.r+kay)+'"');
+  const govde=hepsi.filter(s=>s.r<ilk).map(s=>s.x).join('')+yeni+hepsi.filter(s=>s.r>=alt).map(tasi).join('');
+  xml=xml.replace(/<sheetData>[\s\S]*<\/sheetData>/,()=>'<sheetData>'+govde+'</sheetData>');
+  xml=xml.replace(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"\/>/g,(t,a,r1,b,r2)=>+r1<alt?t:'<mergeCell ref="'+a+(+r1+kay)+':'+b+(+r2+kay)+'"/>');
+  xml=xml.replace(/<dimension ref="[^"]*"\/>/,'<dimension ref="A1:Z'+(hepsi[hepsi.length-1].r+kay)+'"/>');
+  xml=xml.replace(/<c r="J1"((?: s="\d+")?)[^>]*?(?:\/>|>[\s\S]*?<\/c>)/,(_,s)=>'<c r="J1"'+s+' t="inlineStr"><is><t>'+kac(sipNo)+'</t></is></c>');
+  // dosya bastan acilsin (sablon 2. satirdan kaydedilmis, siparis no gorunmuyordu)
+  xml=xml.replace(/ topLeftCell="[^"]*"/,'').replace(/<selection [^>]*\/>/,'<selection activeCell="A1" sqref="A1"/>');
+  xml=xml.replace(/<oddHeader>[\s\S]*?<\/oddHeader>/,h=>h.replace(/№\s*\d+/g,'№ ____').replace(/(от\s+)\d{2}\.\d{2}\.\d{4}/,'$1___.___.______'));
+  xml=xml.replace(/<oddFooter>[\s\S]*?<\/oddFooter>/,f=>f.replace(/из \d+/,'из &amp;N'));   // sayfa sayisi "2" diye sabitti
+  koy(SAYFA,xml);
+  return XLSX.CFB.write(cfb,{fileType:'zip',type:'array',compression:true});
+}
+async function exportIhtiyacYuemXlsx(id){
+  const x=id?(DB.ihtiyaclar||[]).find(y=>y.id===id):_IHT;
+  if(!x){ toast('İhtiyaç listesi bulunamadı','err'); return; }
+  const ls=ihtCiktiSatirlari(x);
+  if(!ls.length){ toast('Aktarılacak satır yok','err'); return; }
+  try{
+    if(!_ihtYuemSablon){
+      const r=await fetch(IHT_YUEM_SABLON,{cache:'no-cache'});
+      const b=new Uint8Array(await r.arrayBuffer());
+      if(!r.ok||b[0]!==0x50||b[1]!==0x4B) throw new Error('şablon dosyası bulunamadı (YUEM format.xlsx)');
+      _ihtYuemSablon=b;
+    }
+    const sec=new Set(ihtSartlar(x)), harita=new Map();
+    ls.forEach(l=>{
+      const k=ihtPdfKunye(l), ad=ihtYuemAd(l,k), birim=k.birim||l.birim||'';
+      const sart=sec.size?ihtSatirSartKodlari(l).filter(c=>sec.has(c)).sort().join(', '):'';
+      const a=[l.matId?(l.matSrc||'proje')+':'+l.matId:norm(k.kod||'')+'|'+norm(ad),birimKey(birim),sart].join('|@|');
+      let g=harita.get(a);
+      if(!g){ g={ad,birim:ihtYuemBirim(birim),qty:0,sart,notlar:[]}; harita.set(a,g); }
+      g.qty+=ihtSayi(l.qty);
+      const n=String(l.not||'').trim(); if(n&&!g.notlar.includes(n)) g.notlar.push(n);
+    });
+    const satirlar=[...harita.values()].map(g=>({ad:g.ad,birim:g.birim,qty:Math.round(g.qty*1000)/1000,sart:g.sart,not:g.notlar.join(' · ')}));
+    const kod=ihtKodGoster(x), sipNo=kod?kod.replace(/^.*-LST-/,''):ihtKodTarih(x.tarih);
+    const out=ihtYuemDoldur(_ihtYuemSablon,sipNo,satirlar);
+    blobIndir(new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),
+      ciktiAdi(['YUEM',kod||x.ad||'Liste'],'xlsx'));
+    toast('YUEM formatı indirildi: '+satirlar.length+' kalem');
+    const rusca=satirlar.filter(s=>!/[\u0400-\u04FF]/.test(s.ad)).length, miktar=satirlar.filter(s=>!(s.qty>0)).length;
+    if(rusca) toast('Rusça adı olmayan ürün: '+rusca+' - dosyada tamamlayın','warn');
+    if(miktar) toast('Miktarı boş ürün: '+miktar,'warn');
+  }catch(e){ console.error('YUEM formatı',e); toast('YUEM formatı oluşturulamadı: '+((e&&e.message)||e),'err'); }
 }
 
 
