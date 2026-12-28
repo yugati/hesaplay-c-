@@ -58116,14 +58116,15 @@ function exportIhtiyacXlsx(id){
      Ilk 13 sutunun adi ve yeri DEGISMEDI, yeniler sona eklendi. */
   const gruplar=ihtPdfGrupla(ls);
   const rows=[['sira','urun_kodu','malzeme','marka','birim','miktar','bina','kat','kot','konum','kutuphane','not','sartname_kodu',
-    'kategori','standart','agirlik_kg','teknik_bilgi','gorsel_linki']];
+    'kategori','standart','agirlik_kg','teknik_bilgi','gorsel_linki','sartname_dagilimi']];
   let n=0;
   gruplar.forEach(g=>g.satirlar.forEach(l=>{ const k=kunye.get(l);
     rows.push([++n,k.kod||'',k.ad||'',markaMetni(k),k.birim||l.birim||'',ihtSayi(l.qty),
       l.bina||'',l.kat||'',ihtKot(l),l.konum||'',kaynakAd(l.matSrc),l.not||'',sartKod.get(l).join(', '),
-      k.kategori||'',k.standart||'',kg(k.agirlikKg),teknikMetni(k),gorsel(k.img)]); }));
+      k.kategori||'',k.standart||'',kg(k.agirlikKg),teknikMetni(k),gorsel(k.img),
+      ihtSartDagilim(l,x).map(d=>d.kod+(d.qty==null?'':': '+fmtNum(d.qty))).join('; ')]); }));
   const ws=XLSX.utils.aoa_to_sheet(rows);
-  genislik(ws,[6,16,44,16,9,10,14,16,10,22,14,26,44,18,24,11,50,40]);
+  genislik(ws,[6,16,44,16,9,10,14,16,10,22,14,26,44,18,24,11,50,40,50]);
   suzgec(ws,rows); linkle(ws,rows,17);
 
   // ---- URUN OZETI (OZET ciktisi) ----
@@ -58505,8 +58506,16 @@ function ihtOzetKatMetni(hedefler,binaGizle){
     return binaGizle?(kat||b):[b,kat].filter(Boolean).join(' ');
   }).filter(Boolean).join(' | ');
 }
-function ihtDetaySatirYuksekligi(l){
-  const gerek=ihtOdaSatirlari(ihtOdalar(l))*IHT_ODA_SATIR_MM+IHT_ODA_PAY_MM;
+/* dag: satirin sartname dagilimi (ihtSartDagilim). Her kod kunyenin altinda KENDI satirini
+   alir; ad + kunye + teknik ile birlikte sabit yukseklige sigmiyorsa satir buyur. */
+const IHT_SD_SATIR_MM=2.8;    // bir dagilim satiri (6pt x 1.3)
+function ihtDetaySatirYuksekligi(l,dag){
+  let gerek=ihtOdaSatirlari(ihtOdalar(l))*IHT_ODA_SATIR_MM+IHT_ODA_PAY_MM;
+  if(dag&&dag.length){
+    const k=ihtPdfKunye(l), ad=ihtAdOlcu(k.ad,ihtAdGenisligi('detay'));
+    // ad satirlari + kunye (4.6mm) + teknik (3.8mm) + dagilim + satirin 3mm ic dolgusu
+    gerek=Math.max(gerek, ad.satir*ad.pt*0.3528*1.2+4.6+(k.tek.length?3.8:0)+0.9+dag.length*IHT_SD_SATIR_MM+3);
+  }
   return Math.max(IHT_ROW_MM, Math.ceil(gerek*2)/2);   // yarim mm'ye yuvarla
 }
 const IHT_GRP_MM=10;                         // .gh grup basligi yuksekligi
@@ -58710,6 +58719,51 @@ function ihtSatirSartKodlari(l){
   const out=[];
   kalemler.forEach(k=>{ const kod=String(specGroupKey(k)||'').trim(); if(kod&&!out.includes(kod)) out.push(kod); });
   return out;
+}
+/* SATIRIN SARTNAME DAGILIMI (kat detayi + Excel): istenen miktarin hangi sartname icin
+   oldugu -> [{kod,qty}]. Satirda sartname kaydi yoktur; dagilim satirin BINASI + KATLARI
+   ile sartname kalemlerinden cozulur:
+     1) Urunun o binadaki kalemleri sartnameye gore toplanir.
+     2) Satirin katina gore elenir: parca metraji (lokTargets) varsa o kattaki pay, yoksa
+        sartnamenin kat kapsami (katIds / odalar). Kapsami tanimsiz sartname "bina geneli"
+        sayilir ve yalnizca kati acikca kapsayan yoksa aday olur.
+     3) Listede SECILI sartnameler onceliklidir. Secili hicbiri aday degilse yalnizca kati
+        ACIKCA kapsayan sartname yazilir (6-8. katlar baska bir sartnamenin ise satir
+        yanlislikla seciliye sayilmasin). Listede hic secim yoksa dagilim da yoktur.
+     4) Tek aday miktarin tamamini alir. Birden cok adayda hedeflerin toplami istenen
+        miktara ESITSE hedeflere bolunur; degilse qty=null: kodlar yazilir, adet UYDURULMAZ. */
+function ihtSartDagilim(l,x){
+  const sec=new Set(ihtSartlar(x)), Q=ihtSayi(l&&l.qty), bina=String((l&&l.bina)||'').trim();
+  if(!sec.size||!bina||!(Q>0)||!l.matId||(l.matSrc&&l.matSrc!=='proje')) return [];
+  const katlar=new Set(ihtKatListesi(l).map(k=>k&&k.id).filter(Boolean));
+  const grup=new Map();
+  materialUsage(l.matId).forEach(s=>{
+    if(String(s.bina||'')!==bina||s.exclude) return;
+    const kod=String(specGroupKey(s)||'').trim(); if(!kod) return;
+    if(!grup.has(kod)) grup.set(kod,[]);
+    grup.get(kod).push(s);
+  });
+  const adaylar=[...grup].map(([kod,ks])=>{
+    let hedef=ks.reduce((a,s)=>a+(s.openQty?0:(Number(s.target)||0)),0), kapsar='genel';
+    if(katlar.size){
+      const paylar=ks.flatMap(s=>s.lokTargets||[]).map(t=>({kat:(lokKatOf(t.lokId)||{}).id,q:Number(t.target)||0})).filter(p=>p.kat);
+      const srK=new Set();
+      (DB.proje.sartnames||[]).filter(sr=>sr.bina===bina&&sr.code===kod).forEach(sr=>{
+        sartKatIds(sr).forEach(id=>srK.add(id));
+        (sr.odalar||[]).forEach(id=>{ const k=lokKatOf(id); if(k) srK.add(k.id); }); });
+      if(paylar.length){
+        hedef=paylar.reduce((a,p)=>a+(katlar.has(p.kat)?p.q:0),0);
+        kapsar=hedef>0?'evet':'hayir';
+      } else if(srK.size) kapsar=[...katlar].some(id=>srK.has(id))?'evet':'hayir';
+    }
+    return {kod,hedef,kapsar};
+  });
+  const acik=adaylar.filter(a=>a.kapsar==='evet'), genel=adaylar.filter(a=>a.kapsar==='genel');
+  const secili=ls=>ls.filter(a=>sec.has(a.kod));
+  const son=[secili(acik),acik,secili(genel)].find(a=>a.length)||[];
+  if(son.length===1) return [{kod:son[0].kod,qty:Q}];
+  const tuttu=son.every(a=>a.hedef>0)&&Math.abs(son.reduce((t,a)=>t+a.hedef,0)-Q)<1e-6;
+  return son.map(a=>({kod:a.kod,qty:tuttu?a.hedef:null}));
 }
 function ihtPdfSartnameler(x){
   const sira=[], harita={};
@@ -58950,6 +59004,10 @@ body{margin:0;background:var(--pg);color:var(--tx);
 .r .tk{margin-top:1mm;font-size:6pt;color:var(--mu);line-height:1.3;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .r .tk u{text-decoration:none;color:var(--fn)}
+/* SARTNAME DAGILIMI: her sartname kendi satirinda, kod + adet (bkz. ihtSartDagilim) */
+.r .sd{margin-top:.9mm;font-size:6pt;line-height:1.3;color:var(--mu)}
+.r .sd div{height:${IHT_SD_SATIR_MM}mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .sd b{font-weight:600;color:var(--ink);margin-left:1.6mm}
 /* ISTENEN ADET: kutusuz. Punto ve kalinlik onu zaten sayfanin en gurultulu
    ogesi yapiyor; cerceve eklemek sade gorunume aykiriydi. */
 .r .qty{width:${IHT_QTY_MM}mm;flex:none;text-align:right;line-height:1.15}
@@ -59016,7 +59074,7 @@ body{margin:0;background:var(--pg);color:var(--tx);
 /* Bir urun satiri. Kunye kutuphaneden, adet/hedef ihtiyac satirindan gelir.
    kip malzeme sutununun genisligini belirler (ozette KATLAR sutunu dar oldugu
    icin ada 8mm daha yer kalir) - ad puntosu ona gore secilir. */
-function ihtPdfRow(l,sira,hedefMetni,yukseklik,kip){
+function ihtPdfRow(l,sira,hedefMetni,yukseklik,kip,dag){
   const k=ihtPdfKunye(l);
   /* Kunye UC HUCREYE bolunur: kod | marka | geri kalan. Hucreler bos olsa da
      yazilir - izgarada yer tutmalari markalarin hizasini ayakta tutan sey.
@@ -59060,6 +59118,7 @@ function ihtPdfRow(l,sira,hedefMetni,yukseklik,kip){
       <div class="nm"${adStil.length?` style="${adStil.join(';')}"`:''}>${esc(k.ad||'-')}</div>
       <div class="sub">${kunye}</div>
       ${teknik?`<div class="tk">${teknik}</div>`:''}
+      ${dag&&dag.length?`<div class="sd">${dag.map(d=>`<div>${esc(d.kod)}${d.qty==null?'':`<b>${fmtNum(d.qty)} ${esc(k.birim||l.birim||'adet')}</b>`}</div>`).join('')}</div>`:''}
     </div>
     <div class="dst">${hedefIc}</div>
     <div class="qty"><b>${adet}</b><span>${esc(k.birim||l.birim||'adet')}</span></div>
@@ -59143,18 +59202,20 @@ function ihtPdfBelge(x,kip,opt){
   } else {
     /* KAT DETAYI: her kume kendi basligiyla, sayfalama milimetre olcerek. */
     let n=0;
-    ihtPdfSayfala(ihtPdfGrupla(ls),ihtDetaySatirYuksekligi).forEach(parcalar=>{
+    const dag=new Map(ls.map(l=>[l,ihtSartDagilim(l,x)]));
+    const yuk=l=>ihtDetaySatirYuksekligi(l,dag.get(l));
+    ihtPdfSayfala(ihtPdfGrupla(ls),yuk).forEach(parcalar=>{
       /* Sayfanin doluluk olcusu BURADA toplanir - sayfalayici ayni hesabi zaten
          yapiyor ama sonucunu dondurmuyor; aciklama kutusunun sigip sigmadigi
          ancak bu sayi bilinirse sorulabilir. */
       let dolu=0;
       govdeler.push({ mm:0, html:parcalar.map(p=>{
-        dolu+=IHT_GRP_MM+p.satirlar.reduce((a,l)=>a+ihtDetaySatirYuksekligi(l),0);
+        dolu+=IHT_GRP_MM+p.satirlar.reduce((a,l)=>a+yuk(l),0);
         const gm=p.grup.satirlar.reduce((a,l)=>a+ihtSayi(l.qty),0);
         return `<div class="grp">
           <div class="gh"><b>${p.grup.etiket?esc(p.grup.etiket):'Hedef belirtilmemiş / Без назначения'}${p.devam?'<i>(devam / продолжение)</i>':''}</b>
             <span>${fmtNum(p.grup.satirlar.length)} kalem &nbsp;·&nbsp; ${fmtNum(gm)} adet</span></div>
-          ${p.satirlar.map(l=>ihtPdfRow(l,++n,ihtOdalar(l),ihtDetaySatirYuksekligi(l),kip)).join('')}
+          ${p.satirlar.map(l=>ihtPdfRow(l,++n,ihtOdalar(l),yuk(l),kip,dag.get(l))).join('')}
         </div>`;
       }).join('') });
       govdeler[govdeler.length-1].mm=dolu;
