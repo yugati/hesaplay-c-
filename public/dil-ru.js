@@ -8589,5 +8589,15 @@ window.DIL_RU={
   "Resim linki (#. fotoğrafın yerine":"Ссылка на изображение (вместо фото #",
   "Resim linki # kutuya yazıldı - kaydetmek için Değişiklikleri Kaydet":"Ссылка на изображение записана в поля: # — чтобы сохранить, нажмите «Сохранить изменения»",
   "Bu resim linki kutularda zaten var":"Эта ссылка на изображение уже есть в полях",
-  "# kutu atlandı - beş fotoğrafı da dolu":"Пропущено полей: # — все пять фото уже заполнены"
+  "# kutu atlandı - beş fotoğrafı da dolu":"Пропущено полей: # — все пять фото уже заполнены",
+  "- şartname -":"- спецификация -",
+  "+ Şartnamelere böl":"+ Разделить по спецификациям",
+  "Şartnamelere Böl":"Разделить по спецификациям",
+  "Ürün bu şartnamelerde yok":"Изделия нет в этих спецификациях",
+  "ürün bu şartnamede yok":"изделия нет в этой спецификации",
+  "satırın miktarı #":"количество в строке: #",
+  "En az bir şartnameye adet yazın":"Укажите количество хотя бы для одной спецификации",
+  "# satırda bina/şartname seçilmedi":"В строках (#) не выбрано здание/спецификация",
+  "Bu satırın miktarı hangi şartname için?":"Для какой спецификации количество этой строки?",
+  "#. Satır · Şartnamelere Böl":"Строка # · Разделить по спецификациям"
 };
