@@ -6367,7 +6367,7 @@ window.DIL_RU={
   "Satıcı":"Продавец",
   "satıcı iş adresi":"юридический адрес продавца",
   "Satın alma ekibi için: ERP talep şablonu doldurulmuş olarak iner":"Для отдела закупок: скачивается заполненный шаблон заявки ERP",
-  "Satın alma ekibi için: ERP talep şablonu doldurulmuş olarak iner (aynı ürün bina başına tek satır) - kaydetmeden de alınabilir":"Для отдела закупок: скачивается заполненный шаблон заявки ERP (одинаковый товар — одна строка на здание) — можно и без сохранения",
+  "Satın alma ekibi için: ERP talep şablonu doldurulmuş olarak iner (aynı ürün bina ve şartname başına tek satır) - kaydetmeden de alınabilir":"Для отдела закупок: скачивается заполненный шаблон заявки ERP (одинаковый товар — одна строка на здание и спецификацию) — можно и без сохранения",
   "Satın Alma Excel":"Excel для закупок",
   "Satın alma talebi indirildi":"Заявка на закупку скачана",
   "Satın alma talebi oluşturulamadı":"Не удалось создать заявку на закупку",
