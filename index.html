@@ -20048,13 +20048,32 @@ function _dupValueSet(getField){
   });
   return new Set(Object.keys(counts).filter(k=>counts[k]>1));
 }
-function toggleMatSel(id){ if(_matSel.has(id))_matSel.delete(id); else _matSel.add(id); render(); }
+/* YERINDE CIZ: kutuphane listesinde secim / aile acma cizimi. Tablo kendi kutusunda kayar
+   (.tablewrap); render() o kutuyu bastan kurdugu icin liste her isarette basa donuyordu.
+   Kaydirma yeri geri verilir; secimle arac cubugu uzayip tabloyu ittiyse fark da sayfa
+   kaydirmasiyla (yetmezse kutununkiyle) kapatilir: tiklanan satir imlecin altinda kalir. */
+function yerindeCiz(){
+  const bul=()=>document.querySelector('#mainArea .tablewrap');
+  const e=bul(); if(!e){ render(); return; }
+  const ust=e.scrollTop, sol=e.scrollLeft, sx=window.scrollX, sy=window.scrollY, yer=e.getBoundingClientRect().top;
+  render();
+  const y=bul(); if(!y) return;
+  window.scrollTo({left:sx,top:sy,behavior:'instant'});
+  y.scrollTop=ust; y.scrollLeft=sol;
+  const fark=y.getBoundingClientRect().top-yer;
+  if(Math.abs(fark)>=1){
+    window.scrollBy({left:0,top:fark,behavior:'instant'});
+    const kalan=y.getBoundingClientRect().top-yer;
+    if(Math.abs(kalan)>=1) y.scrollTop=ust+kalan;
+  }
+}
+function toggleMatSel(id){ if(_matSel.has(id))_matSel.delete(id); else _matSel.add(id); yerindeCiz(); }
 function toggleMatSelAll(){ const vis=renderMaterialLibVisibleIds(); const allOn=vis.length>0&&vis.every(id=>_matSel.has(id));
-  if(allOn){ vis.forEach(id=>_matSel.delete(id)); } else { vis.forEach(id=>_matSel.add(id)); } render(); }
+  if(allOn){ vis.forEach(id=>_matSel.delete(id)); } else { vis.forEach(id=>_matSel.add(id)); } yerindeCiz(); }
 /* SECIMI IPTAL ET: secim GORUNMEYEN satirlarda da yasar (filtre degisse, baska sayfaya
    gecilse de id'ler sette durur) - basliktaki toplu kutucuk yalnizca EKRANDAKI satirlari
    kapattigi icin "8 secili" yazarken o 8'i tek tek geri almanin yolu olmayabiliyordu. */
-function clearMatSel(){ const n=_matSel.size; if(!n) return; _matSel.clear(); render();
+function clearMatSel(){ const n=_matSel.size; if(!n) return; _matSel.clear(); yerindeCiz();
   toast(`${n} ürünün seçimi kaldırıldı`); }
 function allMaterialTags(){ return [...new Set((DB.proje.materials||[]).flatMap(m=>m.tags||[]))].sort((a,b)=>a.localeCompare(b,'tr')); }
 function tagColor(t){ const list=allMaterialTags(); const i=Math.max(0,list.indexOf(t));
@@ -20458,8 +20477,8 @@ function renderMaterialLib(){
 /* BIRLESTIRME SECIMI: malzeme kutuphanesindeki _matSel ile birebir ayni mantik -
    satirlardaki kutucuklarla tam 2 marka secilince "Birlestir" dugmesi acilir. */
 let _markaSel=new Set(), _markaMergeKeepId=null;
-function toggleMarkaSel(id){ if(_markaSel.has(id))_markaSel.delete(id); else _markaSel.add(id); render(); }
-function clearMarkaSel(){ if(!_markaSel.size)return; _markaSel.clear(); render(); }
+function toggleMarkaSel(id){ if(_markaSel.has(id))_markaSel.delete(id); else _markaSel.add(id); yerindeCiz(); }
+function clearMarkaSel(){ if(!_markaSel.size)return; _markaSel.clear(); yerindeCiz(); }
 /* Excel'den gelen tirnak/bosluk artigi ('"Schneider Electric' gibi): birlestirmede
    hangi yazimin KALACAGINA karar verirken esitlik bozucu olarak kullanilir. */
 function markaKirliMi(ad){ return /^["'\s]|["'\s]$/.test(String(ad||'')); }
@@ -35799,13 +35818,13 @@ function vaGruplar(src,list){
 }
 function vaGrupIdleri(gr){ return gr.tip==='aile'?gr.uyeler.map(x=>x.id):[gr.x.id]; }
 function vaAcikMi(src,id){ const k=src+':'+id; return _vaAcik.has(k)?_vaAcik.get(k):!!SEARCH; }
-function vaAcKapa(src,id){ _vaAcik.set(src+':'+id,!vaAcikMi(src,id)); render(); }
+function vaAcKapa(src,id){ _vaAcik.set(src+':'+id,!vaAcikMi(src,id)); yerindeCiz(); }
 // Proje listesinde aile satirinin kutucugu: filtreye uyan TUM uyeleri secer / birakir
 function vaAileSec(aileId){
   const gr=vaGruplar('proje',matLibFilteredSorted()).find(g=>g.tip==='aile'&&g.aile.id===aileId); if(!gr) return;
   const ids=gr.uyeler.map(x=>x.id), hepsi=ids.every(id=>_matSel.has(id));
   ids.forEach(id=>{ if(hepsi) _matSel.delete(id); else _matSel.add(id); });
-  render();
+  yerindeCiz();
 }
 // kolon: ad hucresinin kaplayacagi sutun sayisi (kutuphanenin tablosuna gore)
 function vaAileSatirHtml(src,gr,kolon,secim){
@@ -41958,21 +41977,21 @@ function libDetail(id){ const x=DB.gecici.lib.find(i=>i.id===id); if(!x)return;
    silmede gorulmeyen yuzlerce kaydin defteri bir tikla gitmesin diye bu koruma var.
    gecici_lib TUM tasarilarin ortak kutuphanesidir ama hareketler tasariya ozeldir: bu
    ekran yalniz aktif tasarinin defterini gorur - onay metni bunu soyler. */
-function toggleGeciciSel(id){ if(_geciciSel.has(id)) _geciciSel.delete(id); else _geciciSel.add(id); render(); }
+function toggleGeciciSel(id){ if(_geciciSel.has(id)) _geciciSel.delete(id); else _geciciSel.add(id); yerindeCiz(); }
 // "tumunu sec" = EKRANDAKI sayfa (Proje listesiyle ayni kural, bkz. renderMaterialLibVisibleIds)
 function geciciVisibleIds(){ const gr=vaGruplar('gecici',matLibGeciciFiltered());
   const {start,end}=matLibPageSlice(gr.length);
   return gr.slice(start,end).flatMap(vaGrupIdleri); }
 function toggleGeciciSelAll(){ const vis=geciciVisibleIds(); const hepsi=vis.length>0&&vis.every(id=>_geciciSel.has(id));
-  vis.forEach(id=>{ if(hepsi) _geciciSel.delete(id); else _geciciSel.add(id); }); render(); }
+  vis.forEach(id=>{ if(hepsi) _geciciSel.delete(id); else _geciciSel.add(id); }); yerindeCiz(); }
 // aile satirinin kutucugu: filtreye uyan TUM uyeleri secer / birakir
 function geciciAileSec(aileId){
   const gr=vaGruplar('gecici',matLibGeciciFiltered()).find(g=>g.tip==='aile'&&g.aile.id===aileId); if(!gr) return;
   const ids=gr.uyeler.map(x=>x.id), hepsi=ids.every(id=>_geciciSel.has(id));
   ids.forEach(id=>{ if(hepsi) _geciciSel.delete(id); else _geciciSel.add(id); });
-  render();
+  yerindeCiz();
 }
-function clearGeciciSel(){ const n=_geciciSel.size; if(!n) return; _geciciSel.clear(); render(); toast(`${n} malzemenin seçimi kaldırıldı`); }
+function clearGeciciSel(){ const n=_geciciSel.size; if(!n) return; _geciciSel.clear(); yerindeCiz(); toast(`${n} malzemenin seçimi kaldırıldı`); }
 // id -> kullanim nedeni ('hareket' | 'siparis' | 'makine' | 'tasindi'); serbest kunye haritada yok
 function geciciKullanimHaritasi(){
   const h=new Map(), koy=(id,n)=>{ if(id&&!h.has(id)) h.set(id,n); };
