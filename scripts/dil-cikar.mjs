@@ -4,7 +4,8 @@
 // index.html icindeki arayuz metinlerini cikarir -> JSON [{k, satir, fn}]
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-const repo = process.argv[2];
+import path from 'node:path';
+const repo = path.resolve(process.argv[2]);
 const require = createRequire(repo + '/package.json');
 const { parseAst } = require('rollup/parseAst');
 const html = fs.readFileSync(repo + '/index.html', 'utf8');
@@ -22,7 +23,10 @@ function uiMi(k) {
   if (!k || k.length < 2) return false;
   if (!/[A-Za-zçğıöşüÇĞİÖŞÜ]{2}/.test(k)) return false;
   if (/^#+$/.test(k.replace(/[^#\w]/g, ''))) return false;
-  if (/[{};=<>\\]|=>|&&|\|\||^\.|^#[\w-]|https?:|\.(js|png|pdf|xlsx|json|svg|html)\b|^\//.test(k)) return false;
+  // ';' tek basina kod isareti DEGIL: "... gonderecegiz; giris yaparken ..." gibi cumleler atlaniyordu.
+  // Turkce harf tasiyan ve ';' ardindan bosluk gelen metin cumledir, kalani (css, kod) atlanir.
+  if (/;/.test(k) && !(TRHARF.test(k) && !/;(?!\s)/.test(k) && !/:\s*[\w#-]+;/.test(k))) return false;
+  if (/[{}=<>\\]|=>|&&|\|\||^\.|^#[\w-]|https?:|\.(js|png|pdf|xlsx|json|svg|html)\b|^\//.test(k)) return false;
   if (/^[a-z_$][\w$-]*$/.test(k)) return false;                 // tanimlayici / sinif adi
   if (/^[\w-]+(\s+[\w-]+)*$/.test(k) && !/\s/.test(k) && /[_]/.test(k)) return false;
   if (/^[a-z-]+:\s*\S/.test(k) && /;|px|%|var\(/.test(k)) return false; // css
@@ -66,6 +70,11 @@ while ((sm = scriptRe.exec(html))) {
   const yigin = [];
   (function gez(n, fn) {
     if (!n || typeof n.type !== 'string') return;
+    // ekrana cikmayan metinler: konsol, secici, olay/depo adlari
+    if (n.type === 'CallExpression' && n.callee && n.callee.type === 'MemberExpression') {
+      const o = n.callee.object && n.callee.object.name, a = n.callee.property && n.callee.property.name;
+      if (o === 'console' || o === 'localStorage' || o === 'sessionStorage' || /^(querySelector|querySelectorAll|closest|matches|addEventListener|removeEventListener|getElementById)$/.test(a)) { gez(n.callee.object, fn); return; }
+    }
     if (n.type === 'FunctionDeclaration' && n.id) fn = n.id.name;
     if (n.type === 'Literal' && typeof n.value === 'string') parcala(n.value, bas + n.start, fn);
     else if (n.type === 'TemplateLiteral') {

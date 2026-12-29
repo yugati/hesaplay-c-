@@ -16,6 +16,8 @@
        yoksa select.value Rusca metni dondurur ve kayda Rusca yazilirdi.
      - textarea, script, style, contenteditable ve [data-cevirme] icine girilmez.
      - confirm / alert / prompt mesajlari da cevrilir (satir satir).
+     - kodda birlesen metinler (metnin tamami sozlukte yoksa) parca parca aranir: bkz. parcaCevir.
+     - ayni yazilip iki anlama gelen kelime: etikete data-dil="org" konur, once 'Birim@org' aranir.
    Dil tercihi tarayicida saklanir (localStorage 'arayuzDili'). */
 (function(){
   'use strict';
@@ -67,15 +69,41 @@
       return cogul(son,a,b,c);
     });
   }
+  /* KODDA BIRLESEN METINLER - tamami sozlukte olmayan metnin parcalari ayri aranir:
+       "Sartname kalemleri (24/27"  sondaki sayac ayrilir (kapanan parantez kenardadir)
+       "⚠ 3 satirda hedef yok"      bastaki / sondaki simge ayrilir
+       "BYKARA · Yonetici"          ' · ' ile ayrilan parcalardan bilinenler cevrilir, ad oldugu gibi kalir
+       "Rapor, Siparisler, Stok"    virgullu / " - " ile ayrilan metin YALNIZ butun parcalari sozlukteyse cevrilir: urun adi,
+                                    aciklama gibi verinin icinden tek kelime cevrilmesin
+     Parcalardaki sayilar yerine geri konmus haliyle islenir. */
+  function parcaCevir(s){
+    var m=/^(\S.*?)( \(\d+(?:\s?\/\s?\d+)?)$/.exec(s), t;
+    if(m&&(t=cevirSatir(m[1]))!=null) return t+m[2];
+    // "⚠ 3 satirda hedef yok" / "Uygula →": simge ayrilir
+    m=/^((?:[\u2190-\u2BFF\uFE0F×]+\s*|\+ )?)(.*?)((?:\s*[\u2190-\u2BFF\uFE0F×]+)?)$/.exec(s);
+    if(m&&(m[1]||m[3])&&(t=cevirSatir(m[2]))!=null) return m[1]+t+m[3];
+    if(s.indexOf(' · ')>0){
+      var n=0, l=s.split(' · ').map(function(x){ var c=cevirSatir(x); if(c==null) return x; n++; return c; });
+      return n?l.join(' · '):null;
+    }
+    for(var a=0;a<2;a++){
+      var ayrac=[' - ',', '][a]; if(s.indexOf(ayrac)<1) continue;
+      var v=s.split(ayrac).map(function(x){ return cevirSatir(x); });
+      if(v.indexOf(null)<0) return v.join(ayrac);
+    }
+    return null;
+  }
   // tek satirlik metni cevirir; sozlukte yoksa null
   // onSayi: "<b>91</b> siparis" gibi sayinin ayri etikette durdugu yerde o sayi (cogul icin)
-  function cevirSatir(s,onSayi){
+  // anlam: data-dil degeri - "Birim" olcu birimi mi, organizasyon birimi mi (sozlukte 'Birim@org')
+  function cevirSatir(s,onSayi,anlam){
     if(!s||!HARF.test(s)) return null;
     var sayilar=[];
     var k=String(s).replace(/\s+/g,' ').replace(SAYI,function(m){ sayilar.push(m); return '#'; });
     var p=KENAR.exec(k); if(!p||!p[2]) return null;
     // kenarlarda sayi kalmaz ('#' kenar karakteri degil); sayilar sirasi cekirdekle ayni
-    var t=cekirdekCevir(p[2],sayilar,onSayi);
+    var t=anlam?cekirdekCevir(p[2]+'@'+anlam,sayilar,onSayi):null;
+    if(t==null) t=cekirdekCevir(p[2],sayilar,onSayi);
     if(t==null){
       // "12 kat olusturuldu" / "Iade fisi: 3": kodda n+' metin' diye birlesen metnin sozlukteki
       // anahtari sayisizdir - bastaki / sondaki sayi ayrilip kalan cevrilir (cogul o sayiya gore)
@@ -84,6 +112,8 @@
       var ss=/^(.+?)(:? )#$/.exec(p[2]);
       if(ss){ var n3=(ss[1].match(/#/g)||[]).length, tb3=cekirdekCevir(ss[1],sayilar.slice(0,n3),null);
         if(tb3!=null) return p[1]+tb3+ss[2]+sayilar[sayilar.length-1]+p[3]; }
+      var y=0, pc=parcaCevir(p[2].replace(/#/g,function(){ return y<sayilar.length?sayilar[y++]:'#'; }));
+      if(pc!=null) return p[1]+pc+p[3];
       // "Bir sey yapilamadi: <ayrinti>" - iki noktadan oncesi cevrilir, ayrinti oldugu gibi kalir
       var i=p[2].indexOf(': ');
       if(i>0){
@@ -99,6 +129,15 @@
     }
     // ceviri kenar karakteriyle bitiyorsa ve ekrandaki kenar ayni karakterle basliyorsa tek yazilir
     if(p[3]&&t&&t.slice(-1)===p[3].charAt(0)&&/[?!:)\].]/.test(p[3].charAt(0))) t=t.slice(0,-1);
+    // ceviri "— " ile basliyorsa (onundeki kalin ada baglanir) ekrandaki tire tekrarlanmaz
+    if(/^— /.test(t)&&/[-–—]/.test(p[1])) t=t.slice(2);
+    /* '"Yeni Liste" ile baslayin': kenarda kalan tirnagin esi cekirdegin icindedir. Ceviride tirnaklar
+       « » ve kendi icinde esliyse kenardaki atilir, esi eksikse tamamlanir. */
+    var bt=/"$/.test(p[1]), st=/^"/.test(p[3]);
+    if(bt!==st&&t.indexOf('"')<0){
+      var ac=(t.match(/«/g)||[]).length, kp=(t.match(/»/g)||[]).length;
+      if(bt) p[1]=p[1].slice(0,-1)+(kp>ac?'«':''); else p[3]=(ac>kp?'»':'')+p[3].slice(1);
+    }
     return p[1]+t+p[3];
   }
   function cevirMetin(s){
@@ -123,7 +162,7 @@
     var p=n.parentNode; if(!p||p.nodeType!==1) return;
     var on=n.previousSibling, onSayi=null;
     if(on&&on.nodeType===1){ var ot=(on.textContent||'').trim(); if(/^[+−-]?\d[\d.,]*$/.test(ot)) onSayi=ot.replace(/^[+−-]/,''); }
-    var t=cevirSatir(v,onSayi); if(t==null||t===v) return;
+    var t=cevirSatir(v,onSayi,p.getAttribute('data-dil')); if(t==null||t===v) return;
     if(atlanirMi(p)) return;
     if(p.nodeName==='OPTION'&&!p.hasAttribute('value')) p.setAttribute('value',p.textContent);
     n.__trOrj=v; n.__trYaz=t; n.nodeValue=t;
