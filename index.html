@@ -16826,7 +16826,7 @@ async function openUserModal(id){
       <div class="frow"><label>Bina Erişimi <span class="t-meta">(boş = tüm binalar)</span></label><div class="chk-grid">${binOptsSaha}</div></div>
       <div class="frow"><label>Birim Erişimi <span class="t-meta">(boş = tüm birimler - girebileceği disiplinler)</span></label><div class="chk-grid">${birOptsSaha}</div></div>
     </div>
-  </div><div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">İptal</button><button class="btn btn-add" onclick="saveUser(${u?`'${u.id}'`:'null'})">Kaydet</button></div></div></div>`;
+  </div><div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">İptal</button><button class="btn btn-add" id="u_kaydet" onclick="saveUser(${u?`'${u.id}'`:'null'})">Kaydet</button></div></div></div>`;
   document.body.insertAdjacentHTML('beforeend',html);
   _userRoleChange();
 }
@@ -16851,6 +16851,7 @@ function _userRoleChange(){
   const divDen=document.getElementById('u_denetimRow');
   if(divDen)divDen.style.display=(role==='admin')?'':'none';
 }
+let _userKaydediyor=false;
 async function saveUser(id){
   const name=(document.getElementById('u_name').value||'').trim();
   const pass=(document.getElementById('u_pass').value||'').trim();
@@ -16902,6 +16903,15 @@ async function saveUser(id){
       toast('Denetim kaydını görebilen son yönetici bu kullanıcı - önce başka bir yöneticiye yetki verin','err');return;
     }
   }
+  /* ISLEM PERDESI (bkz. wperdeAc): kayit art arda uc adimdir, halka BITEN adima gore
+     dolar. Hata olursa pencere acik kalir, girilenler kaybolmaz. */
+  if(_userKaydediyor) return;
+  _userKaydediyor=true;
+  const _ac=btnBekle(document.getElementById('u_kaydet'),'Kaydediliyor...');
+  let _wpBitis='Kaydedilemedi';
+  const adim=(n,metin)=>wperdeDurum({metin,sayac:n+' / 3',yuzde:(n-1)/3*100});
+  wperdeAc(id?'Kullanıcı güncelleniyor':'Kullanıcı ekleniyor',{gecikme:0,alt:'Sayfayı kapatmayın'});
+  adim(1,'Hesap ve yetkiler');
   try {
     let updated;
     if(id){
@@ -16923,6 +16933,7 @@ async function saveUser(id){
     }
     // EKIP ATAMASI: kullanici API'si sabit alanli oldugundan app_settings > userEkip'te tutulur
     // (kullanici adi anahtardir). Yalniz yonetici bu ekrani acabildigi icin atamayi da yalniz o yapar.
+    adim(2,'Bağlı ekip');
     const ekipSel=document.getElementById('u_ekip');
     const ekipVal=(role!=='admin'&&ekipSel)?ekipSel.value:'';
     if(!DB.meta)DB.meta={};
@@ -16931,17 +16942,19 @@ async function saveUser(id){
     await sbSetSetting('userEkip',DB.meta.userEkip);
     logAction('user',(id?'Güncelleme: ':'Ekleme: ')+name+' ('+(ROLES[role]||role)+')'+(ekipVal?' - ekip: '+ekipVal:''));
     await saveDB();
+    adim(3,'Kullanıcı listesi');
     SB_USERS=await sbGetAllUsers();
     await kisiDizinYukle();   // gorunen ad degismis olabilir - "olusturan kisi" adlari tazelensin
     closeModal(); render(); applyUserChrome();
-    toast(id?'Kullanıcı güncellendi':'Kullanıcı eklendi');
+    _wpBitis=id?'Kullanıcı güncellendi':'Kullanıcı eklendi';
+    toast(_wpBitis);
   } catch(e){
     if(e.code==='23505'||String(e.message).includes('unique')){
       toast('Bu kullanıcı adı zaten var','err');
     } else {
       toast('İşlem başarısız: '+(e.message||'Hata'),'err');
     }
-  }
+  } finally { _userKaydediyor=false; _ac(); wperdeKapat(_wpBitis); }
 }
 async function delUser(id){
   const u=SB_USERS.find(x=>x.id===id); if(!u)return;
