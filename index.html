@@ -3656,6 +3656,15 @@ td.dup-hl{background:#f0a02016;box-shadow:inset 0 0 0 1px #f0a02045;color:var(--
 .modal-bg{position:fixed;inset:0;background:rgba(3,6,12,.72);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px}
 .modal{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);width:100%;max-width:480px;max-height:calc(92 * var(--vh));overflow:auto;box-shadow:var(--shadow-lg)}
 .modal.wide{max-width:620px}
+/* KULLANICI YONETIMI: tablo 8 sutunlu, sayfa siparis / fatura formlari gibi ekranin tamamini kullanir */
+main:has(>.usr-sayfa){max-width:none}
+.usr-sayfa{max-width:2400px}
+.usr-sayfa .sel-bc{margin-bottom:12px}
+.usr-ust{display:flex;align-items:flex-end;justify-content:space-between;gap:14px 24px;flex-wrap:wrap;margin-bottom:18px}
+.usr-ust .sel-head{margin:0;flex:1 1 320px}
+.usr-dugmeler{display:flex;gap:10px;flex-wrap:wrap}
+.usr-sayfa td.t-meta{font-size:12px;line-height:1.5}
+.usr-sayfa td .t-meta{font-size:11.5px}
 /* HESABIM penceresi (openProfilModal) */
 .hs-bolum{margin:20px 0 8px;font-size:12px;font-weight:700;color:var(--mute)}
 .hs-liste{border:1px solid var(--line);border-radius:10px}
@@ -9966,6 +9975,7 @@ document.addEventListener('DOMContentLoaded', async function(){
     hideLoading();
     showAppFade();
     startClock(); applyUserChrome(); render(); tasariKonumKontrol();
+    if(PUSERS) kullaniciListesiYukle().then(()=>{ if(PUSERS) render(); });   // geri acilan ekranin listesi
     hashSiparisAc(); // #siparis=<id> ile acilan sekme: belge tam sayfa gelir
   /* KISI DIZINI ARKADAN GELIR - acilisi BEKLETMEZ. Yalnizca gosterim icin
      ("olusturan kisi" adlari); geldiginde ekran bir kez tazelenir. Await
@@ -16408,11 +16418,20 @@ function closeMaterialLib(){ PLIB=false; _matSel.clear(); _geciciSel.clear(); _m
 /* ============ KULLANICI YONETIMI (admin) ============ */
 async function openUsers(){
   if(!isAdmin()){toast('Yetkiniz yok','err');return;}
-  try { SB_USERS=await sbGetAllUsers(); } catch(e){ toast('Kullanıcılar yüklenemedi: '+(e.message||'Hata'),'err'); SB_USERS=[]; }
-  try { PENDING_INVITES=await sbListInvites(); } catch(e){ PENDING_INVITES=[]; }
+  await kullaniciListesiYukle();
   await migrateSiparisSection();
   if(!panelleriKapat()) return; PUSERS=true; SEARCH=""; render();
 }
+/* Kullanici + davet listesini getirir. Ekran acilirken (openUsers) ve sayfa yenilenince
+   ekran geri acildiginda cagrilir. Liste gelmeden "0 kullanici" YAZILMAZ: _USERS_DURUM
+   'hazir' olana kadar ekran yukleniyor / alinamadi der (renderUsers). */
+let _USERS_DURUM='';   // '' = henuz istenmedi, 'hazir', 'hata'
+async function kullaniciListesiYukle(){
+  try { SB_USERS=await sbGetAllUsers(); _USERS_DURUM='hazir'; }
+  catch(e){ toast('Kullanıcılar yüklenemedi: '+(e.message||'Hata'),'err'); SB_USERS=[]; _USERS_DURUM='hata'; }
+  try { PENDING_INVITES=await sbListInvites(); } catch(e){ PENDING_INVITES=[]; }
+}
+async function kullaniciListesiTekrar(){ _USERS_DURUM=''; render(); await kullaniciListesiYukle(); if(PUSERS) render(); }
 // TEK SEFERLIK TASIMA: 'siparis' bagimsiz modul haline gelince, daha once proje ile birlikte
 // siparisi goren kullanicilar erisim kaybetmesin diye proje yetkisi olanlara 'siparis' de eklenir.
 // Tamamlaninca DB.meta.siparisSectionV=1 olur ve canSeeOrders() bagimsiz calismaya baslar.
@@ -16593,26 +16612,28 @@ function renderUsers(){
     const uEkip=u.role==='admin'?'':userEkipOf(u.username);
     const iletisim=[u.tel?esc(u.tel):'',u.email?esc(u.email):''].filter(Boolean).join('<br>');
     return `<tr>
-      <td class="t-name">${esc(u.ad||u.username)}${isMe?' <span class="t-meta">(siz)</span>':''}${u.ad?'<div class="t-meta" style="font-size:11px">giriş: '+esc(u.username)+'</div>':''}${u.meslek?'<div class="t-meta" style="font-size:11px">'+esc(u.meslek)+'</div>':''}</td>
+      <td class="t-name">${esc(u.ad||u.username)}${isMe?' <span class="t-meta">(siz)</span>':''}${u.ad?'<div class="t-meta">giriş: '+esc(u.username)+'</div>':''}${u.meslek?'<div class="t-meta">'+esc(u.meslek)+'</div>':''}</td>
       <td>${roleBadge(u.role)}${canAudit(u)?' <span class="cat-tag" title="Denetim kaydını görüntüleyebilir" style="background:#a855f722;color:#a855f7">Denetim</span>':''}</td>
-      <td class="t-meta" style="font-size:11px">${uEkip?esc(shortEkip(uEkip))+' '+ekipBolumBadge(uEkip):'-'}</td>
-      <td class="t-meta" style="font-size:11px">${iletisim||'-'}</td>
-      <td class="t-meta" style="font-size:11px">${esc(secLabels)}</td>
-      <td class="t-meta" style="font-size:11px">${esc(binLabels)}</td>
-      <td class="t-meta" style="font-size:11px">${esc(birLabels)}</td>
+      <td class="t-meta">${uEkip?esc(shortEkip(uEkip))+' '+ekipBolumBadge(uEkip):'-'}</td>
+      <td class="t-meta">${iletisim||'-'}</td>
+      <td class="t-meta">${esc(secLabels)}</td>
+      <td class="t-meta">${esc(binLabels)}</td>
+      <td class="t-meta">${esc(birLabels)}</td>
       <td><div class="row-actions">
         <button class="mini-btn" title="Düzenle" onclick="openUserModal('${u.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 013 3L12 15l-4 1 1-4z"/></svg></button>
         ${u.role==='admin'&&admins.length<=1?'':`<button class="mini-btn del" title="Sil" onclick="delUser('${u.id}')">${icoTrash()}</button>`}
       </div></td></tr>`;
   }).join('');
-  return `<div class="sel-wrap" style="max-width:1150px">
+  const say=n=>_USERS_DURUM==='hazir'?n:'-';
+  const bos=_USERS_DURUM==='hazir'?'Kullanıcı bulunamadı':_USERS_DURUM==='hata'
+    ?'<span>Kullanıcı listesi alınamadı</span> <button class="btn btn-ghost" style="margin-left:10px" onclick="kullaniciListesiTekrar()">Tekrar Dene</button>':'Kullanıcılar yükleniyor...';
+  return `<div class="sel-wrap usr-sayfa">
     <div class="sel-bc"><button onclick="closeUsers()">${icoArr('left')} Geri Dön</button></div>
-    <div class="sel-head"><h2>Kullanıcı Yönetimi</h2><p>Kullanıcı ekleyin, rol atayın ve bina/bölüm erişimi belirleyin. Veriler Supabase'de saklanır.</p></div>
-    <div class="stats">${statRow([['Toplam Kullanıcı',users.length,'aktif','var(--blue)'],['Yönetici',admins.length,'tam yetki','#f59e0b'],['Saha Personeli',users.filter(u=>u.role==='saha_personeli').length,'modüler izin','var(--blue)'],['İzleyici',users.filter(u=>u.role==='izleyici'||u.role==='viewer'||u.role==='sef'||u.role==='saha').length,'salt görüntüleme','var(--dim)']])}</div>
-    <div class="toolbar"><div style="flex:1"></div>
-      <button class="btn btn-ghost" onclick="openInviteModal()">${icoMail()} Davet Et</button>
-      <button class="btn btn-add" onclick="openUserModal()">${icoPlus()} Kullanıcı Ekle</button></div>
-    <div class="tablewrap"><table><thead><tr><th>Kullanıcı Adı</th><th>Rol</th><th>Bağlı Ekip</th><th>İletişim</th><th>Bölüm Erişimi</th><th>Bina Erişimi</th><th>Birim Erişimi</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="8" style="text-align:center;color:var(--mute);padding:30px">Kullanıcı bulunamadı</td></tr>'}</tbody></table></div>
+    <div class="usr-ust"><div class="sel-head"><h2>Kullanıcı Yönetimi</h2><p>Kullanıcı ekleyin, rol atayın ve bina/bölüm erişimi belirleyin. Veriler Supabase'de saklanır.</p></div>
+      <div class="usr-dugmeler"><button class="btn btn-ghost" onclick="openInviteModal()">${icoMail()} Davet Et</button>
+      <button class="btn btn-add" onclick="openUserModal()">${icoPlus()} Kullanıcı Ekle</button></div></div>
+    ${statRow([['Toplam Kullanıcı',say(users.length),'aktif','var(--blue)'],['Yönetici',say(admins.length),'tam yetki','#f59e0b'],['Saha Personeli',say(users.filter(u=>u.role==='saha_personeli').length),'modüler izin','var(--blue)'],['İzleyici',say(users.filter(u=>u.role==='izleyici'||u.role==='viewer'||u.role==='sef'||u.role==='saha').length),'salt görüntüleme','var(--dim)']])}
+    <div class="tablewrap"><table><thead><tr><th>Kullanıcı Adı</th><th>Rol</th><th>Bağlı Ekip</th><th>İletişim</th><th>Bölüm Erişimi</th><th>Bina Erişimi</th><th>Birim Erişimi</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="8" style="text-align:center;color:var(--mute);padding:30px">'+bos+'</td></tr>'}</tbody></table></div>
     ${renderPendingInvites()}
   </div>`;
 }
@@ -16627,7 +16648,7 @@ function renderPendingInvites(){
     return `<tr>
       <td class="t-name">${d.email?esc(d.email):'<span class="t-meta">Yalnızca kod</span>'}</td>
       <td>${roleBadge(d.role)}</td>
-      <td class="t-meta" style="font-size:11px">${esc(fmtDate(d.created_at))}</td>
+      <td class="t-meta">${esc(fmtDate(d.created_at))}</td>
       <td><span class="cat-tag" style="background:${renk}22;color:${renk}">${durum}</span></td>
       <td><div class="row-actions">
         ${durum!=='Kullanıldı'?`<button class="mini-btn" title="Kodu Yenile" onclick="resendInvite('${d.id}')">${icoRefresh()}</button>
@@ -16652,7 +16673,7 @@ async function openInviteModal(){
   const birOptsIzl=birimErisimKutulari('ubir-izl',null), birOptsSaha=birimErisimKutulari('ubir-saha',null);
   const permMatrix=ALL_SECTIONS.map(s=>`<tr><td style="font-weight:600;padding:4px 8px;min-width:140px;font-size:12px">${esc(SECTION_LABELS[s]||s)}</td><td style="text-align:center;padding:4px 8px"><input type="checkbox" class="uperm" data-mod="${s}" data-act="read"></td><td style="text-align:center;padding:4px 8px"><input type="checkbox" class="uperm" data-mod="${s}" data-act="create"></td><td style="text-align:center;padding:4px 8px"><input type="checkbox" class="uperm" data-mod="${s}" data-act="update"></td><td style="text-align:center;padding:4px 8px"><input type="checkbox" class="uperm" data-mod="${s}" data-act="delete"></td></tr>`).join('');
   const roleOpts=Object.keys(ROLES).map(r=>`<option value="${r}">${esc(ROLES[r])}</option>`).join('');
-  const html=`<div class="modal-bg" onclick="if(event.target===this)modalKazaKapat()"><div class="modal" style="max-width:660px"><div class="modal-head"><h3>Kullanıcı Davet Et</h3><button class="mini-btn" onclick="closeModal()">x</button></div><div class="modal-body">
+  const html=`<div class="modal-bg" onclick="if(event.target===this)modalKazaKapat()"><div class="modal" style="max-width:900px"><div class="modal-head"><h3>Kullanıcı Davet Et</h3><button class="mini-btn" onclick="closeModal()">x</button></div><div class="modal-body">
     <div class="frow"><label>E-posta <span class="t-meta">(opsiyonel - boş bırakılırsa yalnızca davet kodu üretilir)</span></label><input id="iv_email" placeholder="örn. ahmet@bykara.org" autocomplete="email"></div>
     <div class="frow"><label>Rol</label><select id="iv_role" onchange="_inviteRoleChange()">${roleOpts}</select>
       <p class="t-meta" id="iv_roleHint" style="font-size:11px;margin-top:6px"></p></div>
@@ -16774,7 +16795,7 @@ async function openUserModal(id){
   const birOptsIzl=birimErisimKutulari('ubir-izl',u), birOptsSaha=birimErisimKutulari('ubir-saha',u);
   const permMatrix=ALL_SECTIONS.map(s=>{ const mp=existingPerms[s]||{}; return `<tr><td style="font-weight:600;padding:4px 8px;min-width:140px;font-size:12px">${esc(SECTION_LABELS[s]||s)}</td><td style="text-align:center;padding:4px 8px"><input type="checkbox" class="uperm" data-mod="${s}" data-act="read" ${mp.read?'checked':''}></td><td style="text-align:center;padding:4px 8px"><input type="checkbox" class="uperm" data-mod="${s}" data-act="create" ${mp.create?'checked':''}></td><td style="text-align:center;padding:4px 8px"><input type="checkbox" class="uperm" data-mod="${s}" data-act="update" ${mp.update?'checked':''}></td><td style="text-align:center;padding:4px 8px"><input type="checkbox" class="uperm" data-mod="${s}" data-act="delete" ${mp.delete?'checked':''}></td></tr>`; }).join('');
   const roleOpts=Object.keys(ROLES).map(r=>`<option value="${r}" ${u&&u.role===r?'selected':''}>${esc(ROLES[r])}</option>`).join('');
-  const html=`<div class="modal-bg" onclick="if(event.target===this)modalKazaKapat()"><div class="modal" style="max-width:660px"><div class="modal-head"><h3>${u?'Kullanıcı Düzenle':'Yeni Kullanıcı'}</h3><button class="mini-btn" onclick="closeModal()">x</button></div><div class="modal-body">
+  const html=`<div class="modal-bg" onclick="if(event.target===this)modalKazaKapat()"><div class="modal" style="max-width:900px"><div class="modal-head"><h3>${u?'Kullanıcı Düzenle':'Yeni Kullanıcı'}</h3><button class="mini-btn" onclick="closeModal()">x</button></div><div class="modal-body">
     <div class="frow two"><div><label>Kullanıcı Adı *</label><input id="u_name" value="${u?esc(u.username):''}" placeholder="örn. ahmet" ${u?'readonly style="opacity:.6"':''}></div><div><label>Şifre ${u?'':'*'}</label><input type="password" id="u_pass" value="" placeholder="${u?'Değiştirmek için yeni şifre girin':'şifre'}"${u?' title="Şifre değişince bu kullanıcının tüm açık oturumları kapanır"':''} autocomplete="new-password"></div></div>
     <div class="frow two"><div><label>Telefon <span class="t-meta">(opsiyonel)</span></label><input id="u_tel" value="${u?esc(u.tel||''):''}" placeholder="+90 ..."></div><div><label>E-posta <span class="t-meta">(opsiyonel)</span></label><input id="u_email" value="${u?esc(u.email||''):''}" placeholder="ornek@..."></div></div>
     <div class="frow two"><div><label>Görünen Ad <span class="t-meta">(opsiyonel)</span></label><input id="u_ad" value="${u?esc(u.ad||''):''}" maxlength="60" placeholder="örn. Babur Yılmaz"></div>

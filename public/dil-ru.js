@@ -3751,6 +3751,8 @@ window.DIL_RU={
   "Her yerde ara: ürün, kod, sipariş, rapor, bina, bölüm":"Искать везде: товар, код, заказ, отчёт, здание, раздел",
   "Hesabı olmayan kişiye gönderilebilecek link üretir":"Создаёт ссылку, которую можно отправить человеку без аккаунта",
   "Hesabım":"Мой аккаунт",
+  "Kullanıcı listesi alınamadı":"Не удалось получить список пользователей",
+  "Kullanıcılar yükleniyor":"Пользователи загружаются",
   "Giriş ve Güvenlik":"Вход и безопасность",
   "Giriş adı değişmez - geçmiş kayıtlarınız (rapor girişleri, siparişler, faturalar) buna bağlı. Ekranlarda görünmesini istediğiniz adı yukarıya yazın":"Логин не меняется — к нему привязаны ваши прошлые записи (отчёты, заказы, счета). Имя, которое должно отображаться, впишите выше",
   "Eklenmemiş - şifrenizi unutursanız kod gönderilemez":"Не указана — если забудете пароль, код отправить не получится",
