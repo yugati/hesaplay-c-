@@ -255,22 +255,50 @@
     s.onload=son; s.onerror=son;
     document.head.appendChild(s);
   }
-  window.dilDegistir=function(yeni){
-    yeni=yeni||(DIL==='ru'?'tr':'ru');
-    if(yeni===DIL) return;
-    if(yeni==='ru'&&!window.DIL_RU){
-      sozlukYukle(function(ok){
-        if(ok) window.dilDegistir('ru');
-        else alert('Rusça sözlük yüklenemedi - internet bağlantısını kontrol edip yeniden deneyin.');
-      });
-      return;
-    }
+  function uygula(yeni){
     try{ localStorage.setItem(ANAHTAR,yeni); }catch(_){}
     if(yeni==='tr'){ DIL='tr'; window.ARAYUZ_DILI='tr'; geriAl(); }
     else { DIL='ru'; window.ARAYUZ_DILI='ru'; baslat(); }
     dugmeleriGuncelle();
     // CURRENT_USER uygulamada top-level let: window'da degil ama ortak global kapsamda adiyla erisilir
     try{ if(CURRENT_USER&&typeof render==='function') render(); }catch(_){}
+  }
+  /* BEKLEME PERDESI: sozlugun inmesi ve ekranin yeniden cizilmesi sirasinda uygulamanin islem
+     perdesi (index.html wperdeAc) acilir. Suresi olculemedigi icin 'belirsiz' halidir: yuzde
+     gosterilmez. Baslik o anki dilde, alttaki satir GECILEN dilde yazar. Baska bir isin perdesi
+     zaten aciksa ona dokunulmaz. */
+  function perdeAc(yeni){
+    try{
+      if(typeof wperdeAc!=='function'||_WP.acik||_WP.kapaniyor) return false;
+      wperdeAc(yeni==='ru'?'Arayüz Rusçaya çevriliyor':'Arayüz Türkçeye çevriliyor',{gecikme:0,belirsiz:true,alt:'Birazdan hazır'});
+      wperdeDurum({metin:yeni==='ru'?'Переключаем интерфейс на русский язык':'Arayüz dili Türkçe yapılıyor'});
+      return true;
+    }catch(_){ return false; }
+  }
+  // perde ekrana ciksin diye bir boyama beklenir; arka plan sekmesinde rAF calismaz, zamanlayici yaristirilir
+  function boyamadanSonra(is){
+    var bitti=false, son=function(){ if(bitti) return; bitti=true; is(); };
+    requestAnimationFrame(function(){ requestAnimationFrame(son); }); setTimeout(son,120);
+  }
+  var degisiyor=false;   // gecis surerken ikinci basis yutulur
+  window.dilDegistir=function(yeni){
+    yeni=yeni||(DIL==='ru'?'tr':'ru');
+    if(yeni===DIL||degisiyor) return;
+    degisiyor=true;
+    var perde=perdeAc(yeni);
+    boyamadanSonra(function(){
+      var gec=function(ok){
+        if(!ok){
+          degisiyor=false;
+          if(perde) wperdeKapat('Dil değiştirilemedi');
+          setTimeout(function(){ alert('Rusça sözlük yüklenemedi - internet bağlantısını kontrol edip yeniden deneyin.'); },perde?950:0);
+          return;
+        }
+        try{ uygula(yeni); }
+        finally{ degisiyor=false; if(perde) boyamadanSonra(function(){ wperdeKapat('Arayüz dili değişti'); }); }
+      };
+      if(yeni==='ru') sozlukYukle(gec); else gec(true);
+    });
   };
   window.dilDugmeleriGuncelle=dugmeleriGuncelle;
 

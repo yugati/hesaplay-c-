@@ -10550,5 +10550,11 @@ window.DIL_RU={
   "Bu formu aç":"Открыть эту форму",
   "Firmanın tümünü aç":"Открыть всё по фирме",
   "Kişi girilmemiş":"Люди не введены",
-  "TÜMÜ":"ВСЁ"
+  "TÜMÜ":"ВСЁ",
+  "E-posta / Web":"Эл. почта / сайт",
+  "Arayüz Rusçaya çevriliyor":"Интерфейс переводится на русский",
+  "Arayüz Türkçeye çevriliyor":"Интерфейс переводится на турецкий",
+  "Birazdan hazır":"Скоро будет готово",
+  "Dil değiştirilemedi":"Не удалось сменить язык",
+  "Arayüz dili değişti":"Язык интерфейса изменён"
 };
