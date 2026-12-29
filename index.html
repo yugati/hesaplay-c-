@@ -6943,7 +6943,29 @@ main:has(>.iht-form-wrap){max-width:none}
    ise alimin YOKLUGU - ayni gorunseler FAZLA ile HIC ALINMADI karisirdi. */
 .fat-rozet.hic{color:#fff;background:var(--red)}
 .fat-rozet.eksik{color:#241800;background:var(--amber)}
-.fat-liste tr.kgt-eksik td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
+/* KAGIT KARTLARI: siparis karti (.order-card) uzerine kurulur. Kagit NUMARASI kartin
+   en iri yazisidir - kagitlar numarayla aranir, numara sirasiyla dizilir. */
+.kgt-kart{display:flex;flex-direction:column;min-width:0}
+.kgt-kart:hover{border-color:var(--amber)}
+.kgt-kart.kgt-eksik{border-left:3px solid var(--amber)}
+.kgt-kart .kgt-no{font-size:32px;line-height:1.1;font-weight:800;letter-spacing:-.5px;color:var(--ink);
+  text-transform:uppercase;overflow-wrap:anywhere}
+.kgt-kart .kgt-no.yok{font-size:18px;color:var(--mute);letter-spacing:0;text-transform:none;line-height:35px}
+.kgt-kart .kgt-firma{font-size:12px;font-weight:600;color:var(--text);margin-top:5px;overflow-wrap:anywhere}
+.kgt-kart .kgt-alt{font-size:11px;color:var(--mute);margin-top:3px;overflow-wrap:anywhere}
+.kgt-kart .kgt-rozetler{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.kgt-kart .kgt-mik{margin-top:11px;padding-top:9px;border-top:1px solid var(--line);font-size:11.5px;line-height:1.6;color:var(--mute)}
+.kgt-kart .kgt-mik .ana{font-family:var(--mono);font-size:15px;font-weight:800;color:var(--ink);margin-right:5px}
+.kgt-kart .fat-tut{margin-top:9px;padding-top:8px;border-top:1px solid var(--line)}
+.kgt-kart .kgt-ayak{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:12px}
+.kgt-kart .row-actions{flex-wrap:wrap;justify-content:flex-start}
+.kgt-kart .kgt-detay{background:none;border:0;padding:4px 0;font:inherit;font-size:12px;font-weight:700;color:var(--amber);
+  cursor:pointer;display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+.kgt-yeni{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:190px;
+  border:2px dashed color-mix(in srgb,var(--amber) 55%,var(--line));border-radius:12px;background:transparent;
+  color:var(--ink);font:inherit;font-size:15px;font-weight:700;cursor:pointer;transition:.15s}
+.kgt-yeni svg{width:34px;height:34px;color:var(--amber)}
+.kgt-yeni:hover{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 8%,transparent)}
 .kgt-eksik-not{margin-top:3px;font-size:11px;font-weight:700;color:var(--amber)}
 .fat-rozet.baska{color:var(--amber);background:transparent;box-shadow:inset 0 0 0 1px var(--amber)}
 .fat-rozet.firmasec{color:var(--blue);background:transparent;box-shadow:inset 0 0 0 1px var(--blue)}
@@ -62851,7 +62873,13 @@ function kgtListeFiltreli(){
     if(q&&!matchText([k.no,k.sozlesmeNo,fatCompany(k),k.not,
       ...kgtSatirlari(k).map(r=>[r.ad,r.code,r.sartname].filter(Boolean).join(' '))].join(' '),q)) return false;
     return true;
-  }).sort((a,b)=>(b.tarih||0)-(a.tarih||0)||(b.olusturmaTs||0)-(a.olusturmaTs||0));
+  }).sort(kgtNoSira);   // kagit numarasi sirasi (1, 2, 10...) - numarasiz kagit sonda
+}
+// Kartin bos yerine tik kagidi acar; tuslar, not ve metin secimi karti acmaz
+function kgtKartTik(e,id){
+  if(e.target.closest('button,a,input')) return;
+  const sec=window.getSelection&&window.getSelection(); if(sec&&!sec.isCollapsed) return;
+  kgtDetayAc(id);
 }
 function kgtFiltreTemizle(){ FATV.kq=''; FATV.kcomp=''; FATV.kdurum=''; render(); }
 function renderKagitListe(){
@@ -62859,7 +62887,7 @@ function renderKagitListe(){
   const filtreVar=!!(FATV.kq||FATV.kcomp||FATV.kdurum), q=FATV.kq||'';
   const nix=nhfIndeks('');   // nihai faturalarda faturalanan - tek kez kurulur
   const havOnbellek=new Map();   // alimsiz satir kontrolu: firma basina bir havuz
-  let rows='';
+  let rows='', kartlar='';
   if(!yuklendi) rows=window.__faturaTableMissing
     ? emptyRow(8,'Fatura tablosu henüz kurulmamış','Yukarıdaki uyarıdaki SQL dosyasını bir kez çalıştırın')
     : emptyRow(8,'Kâğıtlar yükleniyor...','Defter açılışta inmez, bu ekrana girilince bir kez çekilir',true);
@@ -62871,31 +62899,35 @@ function renderKagitListe(){
     const ft=d==='onayli'?kgtFatToplam(k,nix):0;
     const alimsizN=d==='red'?0:kgtAlimsizSatirlar(k,havOnbellek).length;
     const eks=kgtOnaylanmayan(k);
-    rows+=`<tr class="${eks.miktar>0?'kgt-eksik':''}">
-      <td><b style="font-family:var(--mono);font-size:12.5px">${markIsaret(k.no||'(no yok)',q)}</b>
-        ${k.not?(()=>{ const ac=markVarMi(k.not,q);
-          return `<button class="fat-not${ac?' acik':''}" onclick="fatNotAc(this)" aria-expanded="${ac?'true':'false'}"
-          title="Kâğıtla ilgili not - tıklayın, notun tamamı görünür; ikinci tık kapatır"><span class="mt">${markIsaret(k.not,q)}</span><svg class="ok" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>`; })():''}</td>
-      <td class="fat-ref">${k.sozlesmeNo?markIsaret(k.sozlesmeNo,q):'<span class="bos">-</span>'}${
-        k.sozlesmeTarihi?`<div class="alt">${esc(fmtDate(k.sozlesmeTarihi))}</div>`:''}</td>
-      <td class="t-meta">${esc(fmtDate(k.tarih))}</td>
-      <td class="t-meta">${markIsaret(fatCompany(k)||'-',q)}</td>
-      <td>${kgtRozet(k)}${d==='onayli'&&k.onayBy?`<div class="t-meta" style="font-size:11px;margin-top:3px">${esc(kisiAd(k.onayBy))}${k.onayTs?' · '+esc(fmtDate(k.onayTs)):''}</div>`:''}${
-        eks.miktar>0?`<div style="margin-top:4px"><span class="fat-rozet eksik" title="Kâğıtta yazanın ${esc(fmtNum(eks.miktar))} kadarı onaylanmadı - bu kısım faturalanamaz. Kâğıt düzeltilip yeniden onaylanmalı (onayı geri al, düzenle, yeniden onayla).">KÂĞIT DÜZELTİLMELİ</span></div>`:''}${
-        d==='red'&&k.redNeden?`<div class="t-meta" style="font-size:11px;margin-top:3px;max-width:220px">${esc(k.redNeden)}</div>`:''}</td>
-      <td class="t-qty">${fmtNum(yz)}<div class="t-meta" style="font-size:11px">${fmtNum(sat.length)} ürün${
-        d==='onayli'?` · <b style="color:var(--green)">${fmtNum(on)}</b> onaylı`:''}</div>${
-        eks.miktar>0?`<div class="kgt-eksik-not" title="${fmtNum(eks.satir)} satırda kâğıtta yazandan az onaylandı - onaylanmayan miktar hiçbir nihai faturaya giremez">&#9888; ${fmtNum(eks.miktar)} onaylanmadı · faturalanamaz</div>`:''}${
-        alimsizN?`<div style="margin-top:3px"><span class="fat-rozet hic" title="Bu firmadan hiç alınmamış ürün kâğıtta yazıyor - detayda işaretli">${fmtNum(alimsizN)} ALIM YOK</span></div>`:''}${
-        d==='onayli'?`<div class="t-meta" style="font-size:11px" title="Nihai faturalarda faturalanan / onaylanan">${
+    kartlar+=`<div class="order-card kgt-kart${eks.miktar>0?' kgt-eksik':''}" onclick="kgtKartTik(event,'${k.id}')">
+      <div class="order-card-head"><div class="order-badges">${kgtRozet(k)}</div><span class="order-date">${esc(fmtDate(k.tarih))}</span></div>
+      <div class="kgt-no${k.no?'':' yok'}" title="Şartname No">${markIsaret(k.no||'(no yok)',q)}</div>
+      <div class="kgt-firma">${markIsaret(fatCompany(k)||'-',q)}</div>
+      ${k.sozlesmeNo?`<div class="kgt-alt"><span>Sözleşme No</span> <b>${markIsaret(k.sozlesmeNo,q)}</b>${k.sozlesmeTarihi?' · '+esc(fmtDate(k.sozlesmeTarihi)):''}</div>`:''}
+      ${d==='onayli'&&k.onayBy?`<div class="kgt-alt" title="Onaylayan">${esc(kisiAd(k.onayBy))}${k.onayTs?' · '+esc(fmtDate(k.onayTs)):''}</div>`:''}
+      ${d==='red'&&k.redNeden?`<div class="kgt-alt">${esc(k.redNeden)}</div>`:''}
+      ${k.not?(()=>{ const ac=markVarMi(k.not,q);
+        return `<button class="fat-not${ac?' acik':''}" onclick="fatNotAc(this)" aria-expanded="${ac?'true':'false'}"
+          title="Kâğıtla ilgili not - tıklayın, notun tamamı görünür; ikinci tık kapatır"><span class="mt">${markIsaret(k.not,q)}</span><svg class="ok" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>`; })():''}
+      ${eks.miktar>0||alimsizN?`<div class="kgt-rozetler">${
+        eks.miktar>0?`<span class="fat-rozet eksik" title="Kâğıtta yazanın ${esc(fmtNum(eks.miktar))} kadarı onaylanmadı - bu kısım faturalanamaz. Kâğıt düzeltilip yeniden onaylanmalı (onayı geri al, düzenle, yeniden onayla).">KÂĞIT DÜZELTİLMELİ</span>`:''}${
+        alimsizN?`<span class="fat-rozet hic" title="Bu firmadan hiç alınmamış ürün kâğıtta yazıyor - detayda işaretli">${fmtNum(alimsizN)} ALIM YOK</span>`:''}</div>`:''}
+      <div class="kgt-mik">
+        <div><span class="ana">${fmtNum(yz)}</span><span>${fmtNum(sat.length)} ürün${
+          d==='onayli'?` · <b style="color:var(--green)">${fmtNum(on)}</b> onaylı`:''}</span></div>${
+        eks.miktar>0?`<div class="kgt-eksik-not" style="margin-top:0" title="${fmtNum(eks.satir)} satırda kâğıtta yazandan az onaylandı - onaylanmayan miktar hiçbir nihai faturaya giremez">&#9888; ${fmtNum(eks.miktar)} onaylanmadı · faturalanamaz</div>`:''}${
+        d==='onayli'?`<div title="Nihai faturalarda faturalanan / onaylanan">${
           ft>=on-FAT_EPS?'<b style="color:var(--green)">tamamı faturalandı</b>'
-          :`<b>${fmtNum(ft)}</b> faturalandı · kalan <b>${fmtNum(on-ft)}</b>`}</div>`:''}</td>
-      <td class="t-qty">${(y.toplam>0||o.toplam>0)?`<div class="fat-tut">
+          :`<b>${fmtNum(ft)}</b> faturalandı · kalan <b>${fmtNum(on-ft)}</b>`}</div>`:''}
+      </div>
+      ${(y.toplam>0||o.toplam>0)?`<div class="fat-tut">
           <div class="sat"><i>KDV'siz</i><span>${esc(fatPara(y.matrah,''))}</span></div>
           <div class="ana" title="Kâğıtta yazan KDV'li toplam"><i>KDV'li</i><b>${esc(fatPara(y.toplam,''))}<em>${esc(pb)}</em></b></div>
           ${d==='onayli'?`<div class="sat" style="color:var(--green)" title="Onaylanan miktarların KDV'li toplamı"><i>Onaylanan</i><span>${esc(fatPara(o.toplam,''))}</span></div>`:''}
-        </div>`:'<span style="color:var(--dim)">-</span>'}</td>
-      <td class="ust"><div class="row-actions">${kgtEylemler(k,false)}</div></td></tr>`;
+        </div>`:''}
+      <div class="kgt-ayak"><div class="row-actions">${kgtEylemler(k,true)}</div>
+        <button type="button" class="kgt-detay" title="Kâğıdın içeriğini gör" onclick="kgtDetayAc('${k.id}')">Detay ${icoChevron()}</button></div>
+    </div>`;
   });
   const onayliL=list.filter(k=>kgtDurumu(k)==='onayli');
   const paralar=[...new Set(onayliL.map(k=>k.paraBirimi||'TRY'))];
@@ -62938,11 +62970,9 @@ function renderKagitListe(){
       (()=>{ const e=list.map(kgtOnaylanmayan).filter(x=>x.miktar>0);
         return e.length?` · <b class="kgt-eksik-not" style="display:inline">&#9888; ${fmtNum(e.length)} kâğıtta ${fmtNum(e.reduce((s,x)=>s+x.miktar,0))} onaylanmadı - faturalanamaz</b>`:''; })()}${
       filtreVar?` <span class="t-meta">· ${fmtNum(tumu.length)} kâğıt içinden süzüldü</span>`:''}</div>
-    <div class="tablewrap"><table class="fat-liste"><thead><tr>
-      <th>Şartname No</th><th>Sözleşme No</th><th>Tarih</th><th>Firma</th><th>Durum</th>
-      <th title="Kâğıtta yazan toplam miktar; onaylı kâğıtta onaylanan da yazar">Miktar</th>
-      <th title="Kâğıtta yazan tutarlar; onaylı kâğıtta onaylananların KDV'li toplamı da yazar">Tutar</th><th></th>
-    </tr></thead><tbody>${rows}</tbody></table></div>
+    ${kartlar?`<div class="order-grid">${
+      fatCanEdit()&&!filtreVar?`<button type="button" class="kgt-yeni" onclick="kgtYeni()">${icoPlus()}<span>Yeni Kâğıt</span></button>`:''}${kartlar}</div>`
+      :`<div class="tablewrap"><table><tbody>${rows}</tbody></table></div>`}
   </div>`;
 }
 
