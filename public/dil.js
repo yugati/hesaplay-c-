@@ -159,7 +159,8 @@
   function metinDugumu(n){
     var v=n.nodeValue;
     if(!v||v===n.__trYaz||!HARF.test(v)) return;
-    var p=n.parentNode; if(!p||p.nodeType!==1) return;
+    // gomulu <script> / <style> once elenir: metni megabaytlarca surer, parcaCevir ekrani dondururdu
+    var p=n.parentNode; if(!p||p.nodeType!==1||ATLA[p.nodeName]) return;
     var on=n.previousSibling, onSayi=null;
     if(on&&on.nodeType===1){ var ot=(on.textContent||'').trim(); if(/^[+−-]?\d[\d.,]*$/.test(ot)) onSayi=ot.replace(/^[+−-]/,''); }
     var t=cevirSatir(v,onSayi,p.getAttribute('data-dil')); if(t==null||t===v) return;
@@ -255,23 +256,37 @@
     s.onload=son; s.onerror=son;
     document.head.appendChild(s);
   }
-  function uygula(yeni){
-    try{ localStorage.setItem(ANAHTAR,yeni); }catch(_){}
-    if(yeni==='tr'){ DIL='tr'; window.ARAYUZ_DILI='tr'; geriAl(); }
-    else { DIL='ru'; window.ARAYUZ_DILI='ru'; baslat(); }
-    dugmeleriGuncelle();
+  function ciz(){
     // CURRENT_USER uygulamada top-level let: window'da degil ama ortak global kapsamda adiyla erisilir
     try{ if(CURRENT_USER&&typeof render==='function') render(); }catch(_){}
   }
-  /* BEKLEME PERDESI: sozlugun inmesi ve ekranin yeniden cizilmesi sirasinda uygulamanin islem
-     perdesi (index.html wperdeAc) acilir. Suresi olculemedigi icin 'belirsiz' halidir: yuzde
-     gosterilmez. Baslik o anki dilde, alttaki satir GECILEN dilde yazar. Baska bir isin perdesi
-     zaten aciksa ona dokunulmaz. */
-  function perdeAc(yeni){
+  function uygula(yeni){
+    try{ localStorage.setItem(ANAHTAR,yeni); }catch(_){}
+    DIL=yeni; window.ARAYUZ_DILI=yeni;
+    // Rusca'da once cizilir sonra cevrilir: tersi butun ekrani iki kez cevirirdi
+    if(yeni==='tr'){ geriAl(); ciz(); } else { ciz(); baslat(); }
+    dugmeleriGuncelle();
+  }
+  /* GECIS: eski ekran yeni ekrana kisa bir solmayla doner (View Transitions; CSS: html.dil-gecis).
+     Degisim surerken eski goruntu durur, yarim cevrilmis ekran gorunmez. Desteklemeyen
+     tarayicida ve hareket azaltma aciksa dogrudan degisir. */
+  function yumusakUygula(yeni,bitti){
+    var kok=document.documentElement, az=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+    if(!document.startViewTransition||az||document.hidden){ try{ uygula(yeni); } finally{ bitti(); } return; }
+    kok.classList.add('dil-gecis');
+    var g=document.startViewTransition(function(){ uygula(yeni); });
+    var son=function(){ kok.classList.remove('dil-gecis'); bitti(); };
+    g.ready.catch(function(){}); g.updateCallbackDone.catch(function(e){ console.error('dil degisimi',e); });
+    g.finished.then(son,son);
+  }
+  /* BEKLEME PERDESI yalniz SOZLUK INERKEN ve bu 0,4 sn'yi asarsa acilir (index.html wperdeAc).
+     Sozluk hazirsa ya da Turkceye donuluyorsa beklenecek bir sey yoktur, perde hic cikmaz.
+     Baska bir isin perdesi zaten aciksa ona dokunulmaz. */
+  function perdeAc(){
     try{
-      if(typeof wperdeAc!=='function'||_WP.acik||_WP.kapaniyor) return false;
-      wperdeAc(yeni==='ru'?'Arayüz Rusçaya çevriliyor':'Arayüz Türkçeye çevriliyor',{gecikme:0,belirsiz:true,alt:'Birazdan hazır'});
-      wperdeDurum({metin:yeni==='ru'?'Переключаем интерфейс на русский язык':'Arayüz dili Türkçe yapılıyor'});
+      if(typeof wperdeAc!=='function'||_WP.acik||_WP.kapaniyor||_WP.acTimer) return false;
+      wperdeAc('Arayüz Rusçaya çevriliyor',{gecikme:400,belirsiz:true,alt:'Birazdan hazır'});
+      wperdeDurum({metin:'Переключаем интерфейс на русский язык'});
       return true;
     }catch(_){ return false; }
   }
@@ -280,26 +295,51 @@
     var bitti=false, son=function(){ if(bitti) return; bitti=true; is(); };
     requestAnimationFrame(function(){ requestAnimationFrame(son); }); setTimeout(son,120);
   }
+  /* KIRIL HARFLERI ayri yazi tipi dosyasindadir ve ilk Rusca yazida iner: gecisten once beklenmezse
+     yazilar once baska tiple cikip sonra degisir. En cok 0,6 sn beklenir, inmezse gecis yine olur. */
+  var kirilHazir=null;
+  function kirilYukle(){
+    if(kirilHazir) return kirilHazir;
+    var l=[];
+    try{
+      [['Inter',[400,500,600,700,800]],['JetBrains Mono',[400,500,600,700]]].forEach(function(t){
+        t[1].forEach(function(k){ l.push(document.fonts.load(k+' 14px "'+t[0]+'"','Яя')); }); });
+    }catch(_){}
+    kirilHazir=Promise.race([Promise.all(l).catch(function(){}),new Promise(function(r){ setTimeout(r,600); })]);
+    return kirilHazir;
+  }
   var degisiyor=false;   // gecis surerken ikinci basis yutulur
   window.dilDegistir=function(yeni){
     yeni=yeni||(DIL==='ru'?'tr':'ru');
     if(yeni===DIL||degisiyor) return;
     degisiyor=true;
-    var perde=perdeAc(yeni);
-    boyamadanSonra(function(){
-      var gec=function(ok){
-        if(!ok){
-          degisiyor=false;
-          if(perde) wperdeKapat('Dil değiştirilemedi');
-          setTimeout(function(){ alert('Rusça sözlük yüklenemedi - internet bağlantısını kontrol edip yeniden deneyin.'); },perde?950:0);
-          return;
-        }
-        try{ uygula(yeni); }
-        finally{ degisiyor=false; if(perde) boyamadanSonra(function(){ wperdeKapat('Arayüz dili değişti'); }); }
-      };
-      if(yeni==='ru') sozlukYukle(gec); else gec(true);
+    var birak=function(){ degisiyor=false; };
+    if(yeni==='tr'){ yumusakUygula(yeni,birak); return; }
+    var perde=!window.DIL_RU&&perdeAc();
+    kirilYukle();
+    sozlukYukle(function(ok){
+      if(!ok){
+        var gorundu=perde&&_WP.acik;
+        birak();
+        if(perde) wperdeKapat('Dil değiştirilemedi');
+        setTimeout(function(){ alert('Rusça sözlük yüklenemedi - internet bağlantısını kontrol edip yeniden deneyin.'); },gorundu?950:0);
+        return;
+      }
+      kirilYukle().then(function(){
+        if(!(perde&&_WP.acik)){ if(perde) wperdeKapat(); yumusakUygula(yeni,birak); return; }
+        // perde gorunuyor: ekran onun arkasinda degisir, perde solarak acilir
+        try{ uygula(yeni); } finally{ birak(); boyamadanSonra(function(){ wperdeKapat('Arayüz dili değişti'); }); }
+      });
     });
   };
+  // dugmenin ustune gelince / dokununca sozluk onden iner - basildiginda cogunlukla hazirdir
+  function ondenIndir(e){
+    if(DIL==='ru'||window.DIL_RU||!e.target||!e.target.closest||!e.target.closest('[data-dil-dugme],[data-dil-sec="ru"]')) return;
+    sozlukYukle(function(ok){ if(ok) sozBul(' '); });
+    kirilYukle();
+  }
+  document.addEventListener('pointerover',ondenIndir,{passive:true});
+  document.addEventListener('focusin',ondenIndir);
   window.dilDugmeleriGuncelle=dugmeleriGuncelle;
 
   function hazir(){ baslat(); dugmeleriGuncelle(); }
