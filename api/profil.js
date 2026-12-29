@@ -130,6 +130,7 @@ export default async function handler(req, res) {
       res.status(400).json({ error: 'Yeni şifre eskisiyle aynı olamaz' }); return
     }
     update.password = await hashPassword(yeniSifre)
+    if ('sifre_degismeli' in user) update.sifre_degismeli = false
     degisenler.push('sifre')
     /* SIFRE DEGISINCE DIGER TUM OTURUMLAR KAPANIR: sifre degistirmenin en yaygin
        sebebi hesabin baskasinda olabilecegi suphesidir - eski sifreyle acilmis

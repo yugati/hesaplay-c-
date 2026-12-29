@@ -7,7 +7,8 @@ import { VARSAYILAN_ORG } from '../lib/org.js'
 import { VARSAYILAN_TASARI, tasariKonumOku } from '../lib/tasari.js'
 import { birimCoz } from '../lib/birim.js'
 import { kullaniciBul } from '../lib/kimlik.js'
-import sifreSifirla from '../lib/sifreSifirla.js'
+import sifreSifirla, { ilkSifreTokeni } from '../lib/sifreSifirla.js'
+import { sonGirisYaz } from '../lib/hesapDurumu.js'
 
 // Kilit mesaji: kalan sureyi insan diliyle yazar
 function kalanMetin(sn) {
@@ -88,15 +89,37 @@ export default async function handler(req, res) {
 
   await basariliGiris(hesap, ip)
 
+  /* DONDURULMUS HESAP: sifre DOGRUYSA soylenir. Once soylenseydi herkes kullanici
+     adi yazarak hangi hesabin dondurulmus oldugunu ogrenebilirdi. */
+  if (user.pasif) {
+    await denetimYaz(user.org_id || VARSAYILAN_ORG, {
+      user: user.username, role: user.role, action: 'girisHata', ip, detail: 'Dondurulmuş hesapla giriş denendi',
+    })
+    res.status(403).json({ error: 'Hesabınız dondurulmuş. Yöneticinize başvurun.', code: 'pasif' })
+    return
+  }
+
   // Eski duz metin sifreyi basarili girişten sonra sessizce hash'e yukselt.
   if (!isHashed(user.password)) {
     try {
       const newHash = await hashPassword(password)
-      await supabaseAdmin.from('users').update({ password: newHash }).eq('id', user.id)
+      const { error: hErr } = await supabaseAdmin.from('users').update({ password: newHash }).eq('id', user.id)
+      if (!hErr) user.password = newHash
     } catch (e) {
       console.warn('login: şifre hash yükseltme başarısız (giriş yine de devam eder)', e)
     }
   }
+
+  /* GECICI SIFRE: sifreyi yonetici belirlediyse OTURUM ACILMAZ. Istemci bu tokenle
+     yeni sifre ekranini acar (POST /api/sifre/ilk), kisi sonra kendi sifresiyle girer. */
+  if (user.sifre_degismeli) {
+    res.status(403).json({
+      error: 'İlk girişte kendi şifrenizi belirlemeniz gerekiyor - sayfayı yenileyip yeniden giriş yapın',
+      code: 'ilk-sifre', kayit: ilkSifreTokeni(user),
+    })
+    return
+  }
+  await sonGirisYaz(user)
 
   const ttlMs = rememberMe ? SESSION_TTL_REMEMBER : SESSION_TTL_DEFAULT
   const safeUser = { ...user }

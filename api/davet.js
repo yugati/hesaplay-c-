@@ -8,6 +8,7 @@ import { ilkTasari, VARSAYILAN_TASARI } from '../lib/tasari.js'
 import { ilkBirim, VARSAYILAN_BIRIM } from '../lib/birim.js'
 import { EPOSTA_KURAL, KULLANICI_ADI_KURAL, likeKacis, epostaKullanimda } from '../lib/kimlik.js'
 import { epostaGonder, dogrulamaEpostaHtml } from '../lib/email.js'
+import { sonGirisYaz } from '../lib/hesapDurumu.js'
 import { KOD_GECERLILIK_DK as DOGRULAMA_GECERLILIK_DK, simdikiDilim, epostaKodu, epostaKoduDogru } from '../lib/epostaKodu.js'
 import { adUyumlu } from '../lib/adSutunu.js'
 import sahaLink from '../lib/sahaLink.js'
@@ -265,6 +266,7 @@ async function davetDogrula(req, res, token) {
     await basariliGiris(kayitAnahtari, ip)
     await basariliGiris('kayıt-kod:' + kayit.email.toLowerCase(), 'kod:' + ip)
 
+    await sonGirisYaz(user)
     const safeUser = { ...user }; delete safeUser.password
     const sessionToken = signSession(safeUser, SESSION_TTL_DEFAULT)
     // Davetle hesap acmak ayni zamanda ILK GIRISTIR - /api/login'den gecmedigi

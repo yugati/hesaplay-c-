@@ -24,6 +24,7 @@ export default async function handler(req, res) {
       .from('users').select('*').eq('id', claims.sub).maybeSingle()
     if (error) throw error
     if (!user) { res.status(404).json({ error: 'Kullanıcı bulunamadı' }); return }
+    if (user.pasif) { res.status(401).json({ error: 'Hesabınız dondurulmuş' }); return }
     const safeUser = { ...user }
     delete safeUser.password
     // claims.exp/iat saniye cinsindendir; kalan omur 1 saatten fazlaysa oturum

@@ -3,6 +3,7 @@ import { requireAdmin } from '../lib/auth.js'
 import { aktifOrg } from '../lib/org.js'
 import { uretKod, davetAnahtar, tokenHash, davetLinki, DAVET_GECERLILIK_MS } from '../lib/invites.js'
 import { epostaGonder, davetEpostaHtml } from '../lib/email.js'
+import topluEposta from '../lib/topluEposta.js'
 
 const ROL_AD = { admin: 'Yönetici', izleyici: 'İzleyici', saha_personeli: 'Saha Personeli' }
 
@@ -19,6 +20,9 @@ const ROL_AD = { admin: 'Yönetici', izleyici: 'İzleyici', saha_personeli: 'Sah
 // api/users.js deseni: tek dosya (Vercel Hobby'nin 12 fonksiyon siniri), id
 // vercel.json rewrite'i ile ?id= olarak gelir (bkz. o dosyadaki not).
 export default async function handler(req, res) {
+  // /api/eposta -> /api/invites?tur=eposta (vercel.json): toplu e-posta, bkz. lib/topluEposta.js
+  if (req.query.tur === 'eposta') return topluEposta(req, res)
+
   const claims = await requireAdmin(req)
   if (!claims) { res.status(403).json({ error: 'Yetkiniz yok' }); return }
 
@@ -30,7 +34,7 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       try {
         const { data, error } = await supabaseAdmin
-          .from('invites').select('id, email, role, sections, buildings, expires_at, used_at, created_at')
+          .from('invites').select('id, email, role, sections, buildings, permissions, birimler, expires_at, used_at, created_at')
           .eq('org_id', org).order('created_at', { ascending: false })
         if (error) throw error
         res.status(200).json(data || [])

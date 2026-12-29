@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '../lib/supabaseAdmin.js'
 import { requireAdmin, signSession, yenilenenTtl } from '../lib/auth.js'
-import { oturumlariKapat } from '../lib/oturum.js'
+import { oturumlariKapat, surumBelirle } from '../lib/oturum.js'
 import { hashPassword, sifreKurallari } from '../lib/password.js'
 import { aktifOrg, VARSAYILAN_ORG } from '../lib/org.js'
 import { aktifTasari } from '../lib/tasari.js'
@@ -8,10 +8,14 @@ import { aktifBirim, birimIdGecerli } from '../lib/birim.js'
 import { denetimGorebilir, tokenKullanici } from '../lib/yetki.js'
 import { adUyumlu } from '../lib/adSutunu.js'
 import { epostaKullanimda } from '../lib/kimlik.js'
+import { durumSutunlari } from '../lib/hesapDurumu.js'
+import { denetimYaz } from '../lib/denetim.js'
+import { istekIp } from '../lib/girisKoruma.js'
 
 // GET    /api/users     - AKTIF ORGANIZASYONUN kullanicilarini listeler (sifresiz)
 // POST   /api/users     - aktif organizasyonda yeni kullanici olusturur
 // PUT    /api/users/:id - kullanici guncelle (sifre bos birakilirsa degismez)
+//                         {islem:'dondur'|'ac'} - hesabi dondurur / yeniden acar
 // DELETE /api/users/:id - kullanici sil
 // Hepsi yalnizca admin rolundeki gecerli bir oturum tokeniyle calisir.
 //
@@ -31,6 +35,41 @@ import { epostaKullanimda } from '../lib/kimlik.js'
 function birimTemizle(liste) {
   if (!Array.isArray(liste)) return []
   return [...new Set(liste.filter(birimIdGecerli))].slice(0, 50)
+}
+
+/* HESAP DONDURMA. Silmenin yerine: kisi giremez ama kaydi, yetkileri ve gecmisteki
+   adi durur, gerekirse yeniden acilir. Dondurma ile oturum sayaci AYNI guncellemede
+   artar - acik oturumlari en gec 30 sn icinde reddedilir (bkz. lib/oturum.js). */
+async function durumDegistir(req, res, claims, org, hedef, dondur) {
+  if (!('pasif' in hedef) || !('oturum_surumu' in hedef)) {
+    res.status(503).json({ error: 'Bu özellik için veritabanı güncellemesi gerekiyor (migration_hesap_durumu.sql)', code: 'migration' }); return
+  }
+  if (hedef.id === claims.sub) { res.status(400).json({ error: 'Kendi hesabınızı donduramazsınız' }); return }
+  try {
+    if (dondur && hedef.role === 'admin') {
+      const { data: digerleri, error } = await supabaseAdmin.from('users').select('*').eq('org_id', org).eq('role', 'admin')
+      if (error) throw error
+      const acik = (digerleri || []).filter(u => u.id !== hedef.id && !u.pasif)
+      if (!acik.length) { res.status(400).json({ error: 'Son yönetici dondurulamaz' }); return }
+      if (denetimGorebilir(hedef) && !acik.some(denetimGorebilir)) {
+        res.status(400).json({ error: 'Denetim kaydını görebilen son yönetici bu kullanıcı - önce başka bir yöneticiye yetki verin' }); return
+      }
+    }
+    const surum = (Number(hedef.oturum_surumu) || 0) + (dondur ? 1 : 0)
+    const { data, error } = await supabaseAdmin.from('users')
+      .update({ pasif: dondur, oturum_surumu: surum }).eq('id', hedef.id).eq('org_id', org).select().single()
+    if (error) throw error
+    surumBelirle(hedef.id, surum)
+    await denetimYaz(org, {
+      user: claims.username, role: claims.role, action: 'user', ip: istekIp(req),
+      detail: (dondur ? 'Hesap donduruldu: ' : 'Hesap yeniden açıldı: ') + hedef.username,
+    })
+    const safe = { ...data }; delete safe.password
+    res.status(200).json(safe)
+  } catch (e) {
+    console.error('users durum değişikliği başarısız', e)
+    res.status(500).json({ error: 'Sunucu hatası' })
+  }
 }
 
 export default async function handler(req, res) {
@@ -83,6 +122,8 @@ export default async function handler(req, res) {
         // E-posta giris kimligidir (api/login.js) - iki hesapta ayni adres olamaz
         if (await epostaKullanimda(email)) { res.status(409).json({ error: 'Bu e-posta başka bir hesapta kayıtlı' }); return }
         const hashed = await hashPassword(password)
+        // Sifreyi yonetici belirledi: kisi ilk giriste kendi sifresini koyar (api/login.js)
+        const gecici = (await durumSutunlari()) ? { sifre_degismeli: true } : {}
         /* org_id ZORLA aktif organizasyon; is_super ZORLA false. Super yoneticilik
            bu uctan verilemez - verilebilseydi herhangi bir sirket yoneticisi kendine
            butun organizasyonlari acan bir hesap yaratabilirdi. O bayrak yalnizca
@@ -104,7 +145,7 @@ export default async function handler(req, res) {
         const birimListesi = role === 'admin' ? [] : birimTemizle(birimler)
         // adUyumlu: users.ad sutunu henuz eklenmemisse kayit adsiz gecer (bkz. lib/adSutunu.js)
         const { data, error } = await adUyumlu(adDahil => {
-          const satir = { username, password: hashed, role, sections, buildings, permissions: izinler, tel: tel || '', email: email || '', meslek: meslek || '', org_id: org, tasari_id: tasari, birim_id: birim, birimler: birimListesi, is_super: false }
+          const satir = { username, password: hashed, role, sections, buildings, permissions: izinler, tel: tel || '', email: email || '', meslek: meslek || '', org_id: org, tasari_id: tasari, birim_id: birim, birimler: birimListesi, is_super: false, ...gecici }
           if (adDahil) satir.ad = ad || ''
           return supabaseAdmin.from('users').insert([satir]).select().single()
         })
@@ -132,7 +173,7 @@ export default async function handler(req, res) {
   // sifresini degistirebilir ya da onu silebilirdi - kullanici listesini org'a
   // daraltmak tek basina yetmez, id dogrudan da verilebiliyor.
   const { data: hedef } = await supabaseAdmin
-    .from('users').select('id, username, org_id, is_super, role, permissions').eq('id', id).maybeSingle()
+    .from('users').select('*').eq('id', id).maybeSingle()
   /* Baska organizasyonun kullanicisi icin de "bulunamadi" denir, "yetkiniz yok"
      denmez: ikinci mesaj o id'nin baska bir sirkette var oldugunu ele verirdi. */
   if (!hedef || (hedef.org_id || VARSAYILAN_ORG) !== org) {
@@ -146,6 +187,8 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'PUT') {
+    const islem = (req.body || {}).islem
+    if (islem === 'dondur' || islem === 'ac') { await durumDegistir(req, res, claims, org, hedef, islem === 'dondur'); return }
     const { password, role, sections, buildings, permissions, tel, email, meslek, ad, birimler } = req.body || {}
     const update = { role, sections, buildings }
     if (permissions !== undefined) update.permissions = permissions
@@ -186,8 +229,8 @@ export default async function handler(req, res) {
     }
     if (eskiVar && !yeniVar) {
       const { data: yoneticiler } = await supabaseAdmin
-        .from('users').select('id, role, permissions').eq('org_id', org).eq('role', 'admin')
-      const kalan = (yoneticiler || []).filter(u => u.id !== id && denetimGorebilir({ role: u.role, permissions: u.permissions || {} }))
+        .from('users').select('*').eq('org_id', org).eq('role', 'admin')
+      const kalan = (yoneticiler || []).filter(u => u.id !== id && !u.pasif && denetimGorebilir({ role: u.role, permissions: u.permissions || {} }))
       if (!kalan.length) {
         res.status(400).json({ error: 'Denetim kaydını görebilen son yönetici bu kullanıcı - önce başka bir yöneticiye yetki verin' })
         return
@@ -215,6 +258,8 @@ export default async function handler(req, res) {
       const kuralHatasi = sifreKurallari(password, hedef.username)
       if (kuralHatasi) { res.status(400).json({ error: kuralHatasi }); return }
       update.password = await hashPassword(password)
+      // Baskasinin sifresini belirleyen yonetici gecici sifre vermis olur
+      if (id !== claims.sub && 'sifre_degismeli' in hedef) update.sifre_degismeli = true
     }
     try {
       // adUyumlu: users.ad sutunu henuz eklenmemisse guncelleme adsiz gecer (bkz. lib/adSutunu.js)

@@ -13,6 +13,8 @@ import {
   sbCreateUser,
   sbUpdateUser,
   sbDeleteUser,
+  sbKullaniciDurum,
+  sbEposta,
   sbProfilGuncelle,
   sbEpostaIste,
   sbEpostaDogrula,
@@ -27,6 +29,7 @@ import {
   sbDavetDogrula,
   sbSifreIste,
   sbSifreYenile,
+  sbIlkSifre,
   // Saha linki
   sbSahaLinkListe,
   sbSahaLinkIslem,
@@ -295,6 +298,8 @@ window.sbGetAllUsers       = sbGetAllUsers
 window.sbCreateUser        = sbCreateUser
 window.sbUpdateUser        = sbUpdateUser
 window.sbDeleteUser        = sbDeleteUser
+window.sbKullaniciDurum    = sbKullaniciDurum
+window.sbEposta            = sbEposta
 window.sbProfilGuncelle    = sbProfilGuncelle
 window.sbEpostaIste        = sbEpostaIste
 window.sbEpostaDogrula     = sbEpostaDogrula
@@ -310,6 +315,7 @@ window.sbDavetKabul        = sbDavetKabul
 window.sbDavetDogrula      = sbDavetDogrula
 window.sbSifreIste         = sbSifreIste
 window.sbSifreYenile       = sbSifreYenile
+window.sbIlkSifre          = sbIlkSifre
 
 // ─── Saha linki (Gunluk Saha Raporu) ─────────────────────────────────────────
 window.sbSahaLinkListe     = sbSahaLinkListe

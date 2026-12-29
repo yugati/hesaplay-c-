@@ -41,6 +41,7 @@ async function authFetch(path, opts = {}) {
     const err = new Error(body.error || `İstek başarısız (${res.status})`)
     err.status = res.status
     err.code = body.code
+    err.kayit = body.kayit   // gecici sifreyle giris: yeni sifre ekraninin tokeni (api/login.js)
     throw err
   }
   return body
@@ -191,6 +192,25 @@ export async function sbKisiDizin() {
   return authFetch('/api/kisiler')
 }
 
+// Hesabi dondurur (dondur=true) ya da yeniden acar - bkz. api/users.js durumDegistir
+export async function sbKullaniciDurum(id, dondur) {
+  return authFetch(`/api/users/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ islem: dondur ? 'dondur' : 'ac' }),
+  })
+}
+
+/* TOPLU E-POSTA (lib/topluEposta.js): govde {islem:'onizle'|'gonder', konu, mesaj, ekler, ...}.
+   Tek istekte en fazla 10 alici - listeyi cagiran boler (index.html epGonder). */
+export async function sbEposta(govde) {
+  return authFetch('/api/eposta', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(govde),
+  })
+}
+
 export async function sbDeleteUser(id) {
   await authFetch(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' })
   return true
@@ -266,6 +286,15 @@ export async function sbSifreYenile({ kayit, kod, password }) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ kayit, kod, password }),
+  })
+}
+
+// Gecici sifreyle giren kisi kendi sifresini belirler; kayit = giris yanitindaki token
+export async function sbIlkSifre({ kayit, password }) {
+  return authFetch('/api/sifre/ilk', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kayit, password }),
   })
 }
 
