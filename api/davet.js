@@ -1,21 +1,19 @@
-import crypto from 'crypto'
 import { supabaseAdmin } from '../lib/supabaseAdmin.js'
 import { tokenHash, davetAnahtar } from '../lib/invites.js'
 import { hashPassword, sifreKurallari } from '../lib/password.js'
-import { signSession, SESSION_TTL_DEFAULT, kayitImzala, kayitCoz, gizliOzet } from '../lib/auth.js'
+import { signSession, SESSION_TTL_DEFAULT, kayitImzala, kayitCoz } from '../lib/auth.js'
 import { girisKilitli, hataliDeneme, basariliGiris, istekIp } from '../lib/girisKoruma.js'
 import { denetimYaz } from '../lib/denetim.js'
 import { ilkTasari, VARSAYILAN_TASARI } from '../lib/tasari.js'
 import { ilkBirim, VARSAYILAN_BIRIM } from '../lib/birim.js'
 import { EPOSTA_KURAL, KULLANICI_ADI_KURAL, likeKacis, epostaKullanimda } from '../lib/kimlik.js'
 import { epostaGonder, dogrulamaEpostaHtml } from '../lib/email.js'
+import { KOD_GECERLILIK_DK as DOGRULAMA_GECERLILIK_DK, simdikiDilim, epostaKodu, epostaKoduDogru } from '../lib/epostaKodu.js'
 import { adUyumlu } from '../lib/adSutunu.js'
 import sahaLink from '../lib/sahaLink.js'
 import belgeLink from '../lib/belgeLink.js'
 
 const ROL_AD = { admin: 'Yönetici', izleyici: 'İzleyici', saha_personeli: 'Saha Personeli' }
-// E-postaya giden dogrulama kodunun (ve onu tasiyan kayit tokeninin) omru
-const DOGRULAMA_GECERLILIK_DK = 15
 
 function kalanMetin(sn) {
   if (sn >= 60) { const d = Math.ceil(sn / 60); return d + ' dakika' }
@@ -98,24 +96,9 @@ async function davetOnizle(req, res, token) {
   }
 }
 
-/* DOGRULAMA KODU rastgele degil, davet + e-posta + ZAMAN DILIMINDEN sunucu
-   anahtariyla turetilir: ayni dilimde kac kez istenirse istensin AYNI kod gider.
-   Eskiden her istek yeni kod uretip oncekini gecersiz kiliyordu; e-posta gec
-   gelince ya da telefonda sayfa yenilenip form yeniden doldurulunca kisi elindeki
-   (ilk) kodu giriyor ve "kod hatali" aliyordu.
-   Dilim siniri iki istegin arasina denk gelebilir: tokenin diliminin yaninda bir
-   ONCEKI dilimin kodu da kabul edilir (kodDogru). */
-const DILIM_MS = DOGRULAMA_GECERLILIK_DK * 60 * 1000
-
-function dogrulamaKodu(davetId, email, dilim) {
-  const ozet = gizliOzet(['kayit-kodu', davetId, email.toLowerCase(), dilim].join(':'))
-  return String(parseInt(ozet.slice(0, 12), 16) % 1000000).padStart(6, '0')
-}
-
-function kodDogru(kayit, kod) {
-  if (!/^\d{6}$/.test(kod)) return false
-  return [kayit.dilim, kayit.dilim - 1].some(d =>
-    crypto.timingSafeEqual(Buffer.from(dogrulamaKodu(kayit.inv, kayit.email, d)), Buffer.from(kod)))
+// Dogrulama kodu davet + e-postaya baglidir (bkz. lib/epostaKodu.js)
+function kodParcalari(davetId, email) {
+  return ['kayit-kodu', davetId, email.toLowerCase()]
 }
 
 /* KAYIT 1. ADIM - form. Gecerli bir davetle gelen kisi adini, kullanici adini,
@@ -126,7 +109,7 @@ function kodDogru(kayit, kod) {
 
    Aradaki bilgi veritabanina yazilmaz, imzali KAYIT TOKENI olarak istemciye
    doner (bkz. lib/auth.js kayitImzala). "Kodu tekrar gonder" bu ucu ayni formla
-   yeniden cagirir: yeni token, ayni kod (bkz. dogrulamaKodu).
+   yeniden cagirir: yeni token, ayni kod (bkz. lib/epostaKodu.js).
 
    KABA KUVVET: uc ayri sayac, hepsi lib/girisKoruma.js.
      davet:<ip>          - gecersiz davet kodu denemeleri (kod tahmini)
@@ -176,8 +159,8 @@ async function davetKabul(req, res, token) {
     if (ayniAd && ayniAd.length) { res.status(409).json({ error: 'Bu kullanıcı adı zaten var', code: '23505' }); return }
     if (await epostaKullanimda(email)) { res.status(409).json({ error: 'Bu e-posta ile kayıtlı bir hesap zaten var', code: 'eposta' }); return }
 
-    const dilim = Math.floor(Date.now() / DILIM_MS)
-    const kod = dogrulamaKodu(davet.id, email, dilim)
+    const dilim = simdikiDilim()
+    const kod = epostaKodu(kodParcalari(davet.id, email), dilim)
     const kayit = { inv: davet.id, ad, username, email, ph: await hashPassword(password), dilim }
 
     const gonderim = await epostaGonder({
@@ -229,7 +212,7 @@ async function davetDogrula(req, res, token) {
       return
     }
 
-    if (!kodDogru(kayit, kod)) {
+    if (!epostaKoduDogru(kodParcalari(kayit.inv, kayit.email), kayit.dilim, kod)) {
       const d = await hataliDeneme(kayitAnahtari, ip)
       if (d.kilitSn) kilitYaniti(res, d.kilitSn)
       else res.status(400).json({ error: 'Doğrulama kodu hatalı', code: 'kod' })

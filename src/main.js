@@ -14,6 +14,8 @@ import {
   sbUpdateUser,
   sbDeleteUser,
   sbProfilGuncelle,
+  sbEpostaIste,
+  sbEpostaDogrula,
   sbKisiDizin,
   // Davetler
   sbListInvites,
@@ -294,6 +296,8 @@ window.sbCreateUser        = sbCreateUser
 window.sbUpdateUser        = sbUpdateUser
 window.sbDeleteUser        = sbDeleteUser
 window.sbProfilGuncelle    = sbProfilGuncelle
+window.sbEpostaIste        = sbEpostaIste
+window.sbEpostaDogrula     = sbEpostaDogrula
 window.sbKisiDizin         = sbKisiDizin
 
 // ─── Davetler ────────────────────────────────────────────────────────────────

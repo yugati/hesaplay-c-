@@ -3656,6 +3656,28 @@ td.dup-hl{background:#f0a02016;box-shadow:inset 0 0 0 1px #f0a02045;color:var(--
 .modal-bg{position:fixed;inset:0;background:rgba(3,6,12,.72);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px}
 .modal{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);width:100%;max-width:480px;max-height:calc(92 * var(--vh));overflow:auto;box-shadow:var(--shadow-lg)}
 .modal.wide{max-width:620px}
+/* HESABIM penceresi (openProfilModal) */
+.hs-bolum{margin:20px 0 8px;font-size:12px;font-weight:700;color:var(--mute)}
+.hs-liste{border:1px solid var(--line);border-radius:10px}
+.hs-satir{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.hs-satir+.hs-satir{border-top:1px solid var(--line)}
+.hs-ad{flex:1 1 auto;min-width:0}
+.hs-ad b{display:block;font-size:13px;color:var(--ink)}
+.hs-ad>span{display:block;margin-top:2px;font-size:12px;line-height:1.45;color:var(--mute);overflow-wrap:anywhere}
+.hs-satir .btn{flex:0 0 auto;padding:8px 12px;font-size:12px}
+.hs-not{margin:0 0 14px;font-size:13px;line-height:1.55;color:var(--mute)}
+.hs-not b{color:var(--ink);overflow-wrap:anywhere}
+.frow input.hs-kod{font-family:var(--mono);font-size:18px;letter-spacing:4px;text-align:center}
+.hs-link{display:inline-block;margin:-4px 0 14px;padding:4px 0;border:0;background:none;color:var(--blue);font-size:12.5px;font-weight:600;cursor:pointer}
+.hs-link:hover{text-decoration:underline}
+.hs-link:disabled{opacity:.5;cursor:wait}
+.hs-kural{list-style:none;margin:0 0 12px;padding:0;font-size:12px;line-height:1.8;color:var(--mute)}
+.hs-kural li::before{content:"○";display:inline-block;width:18px}
+.hs-kural li.tamam{color:var(--green)}
+.hs-kural li.tamam::before{content:"✓"}
+.hs-goster{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink);cursor:pointer}
+.hs-mesaj{min-height:18px;margin-top:12px;font-size:12.5px;line-height:1.45;color:var(--red)}
+.hs-mesaj.bilgi{color:var(--mute)}
 /* Sartname Kalemi: alan sayisi cok ve yardim metinleri uzun (etiketler 480px'de iki satira
    kiriliyordu). Genis govde + ikili satirlar modali hem kisaltir hem okunakli birakir. */
 .modal.spec-modal{max-width:680px}
@@ -9801,7 +9823,7 @@ async function sifreIsteGonder(){
 function sifreYenileAdimi(){
   davetCiz(davetBaslik('Yeni Şifre Belirleyin')+`
     <p class="dv-not"><b>${esc(_sifre.kimlik)}</b> hesabına kayıtlı bir e-posta adresi varsa 6 haneli bir kod gönderdik. Kod ${Number(_sifre.dakika)||15} dakika geçerlidir; gelen kutunuzda yoksa gereksiz (spam) klasörüne bakın. Hiç gelmediyse hesabınızda e-posta kayıtlı olmayabilir - yöneticinize başvurun.</p>
-    <div class="fld"><label for="sf_kod">E-postadaki Kod</label><input type="text" id="sf_kod" class="dv-kod" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code"></div>
+    <div class="fld"><label for="sf_kod">E-postadaki Kod</label><input type="text" id="sf_kod" class="dv-kod" placeholder="000000" maxlength="20" inputmode="numeric" autocomplete="one-time-code"></div>
     <div class="fld"><label for="sf_pass">Yeni Şifre</label><input type="password" id="sf_pass" placeholder="en az 8 karakter" autocomplete="new-password"></div>
     <div class="fld"><label for="sf_pass2">Yeni Şifre (tekrar)</label><input type="password" id="sf_pass2" placeholder="şifreyi tekrar yazın" autocomplete="new-password"></div>
     <button class="lg-btn" id="davetSubmitBtn">Şifreyi Değiştir</button>
@@ -9811,7 +9833,7 @@ function sifreYenileAdimi(){
 }
 async function sifreYenileGonder(){
   const al=id=>document.getElementById(id).value||'';
-  const kod=al('sf_kod').replace(/\s/g,''), password=al('sf_pass');
+  const kod=al('sf_kod').replace(/\D/g,''), password=al('sf_pass');
   if(!/^\d{6}$/.test(kod)){ davetMesaj('E-postanıza gelen 6 haneli kodu girin.'); return; }
   if(!password){ davetMesaj('Yeni şifrenizi girin.'); return; }
   if(password!==al('sf_pass2')){ davetMesaj('Şifreler aynı değil.'); return; }
@@ -9838,7 +9860,7 @@ async function sifreKoduTekrar(){
     const r=await sbSifreIste(_sifre.kimlik);
     _sifre.kayit=r.kayit; _sifre.dakika=r.dakika;
     document.getElementById('sf_kod').value='';
-    davetMesaj('Yeni kod gönderildi - önceki kod artık geçersiz.',true);
+    davetMesaj('Kod yeniden gönderildi - son gelen e-postadaki kodu girin.',true);
   }catch(e){
     davetMesaj(davetHataMetni(e,'Kod gönderilemedi.'));
   }finally{ btn.disabled=false; }
@@ -16929,32 +16951,208 @@ async function delUser(id){
    yabanciya donerdi. Kullanici bunun yerine GORUNEN AD'ini degistirir -
    ekranlarda ve ciktilarda gorunen odur (kisiAd).
 
-   ROL / IZIN / BINA / UNVAN BU EKRANDA YOKTUR - olsaydi herkes kendini
+   ROL / IZIN / BINA BU EKRANDA YOKTUR, unvan salt okunurdur - olsaydi herkes kendini
    yonetici yapabilirdi. Sunucu da yalnizca ad, telefon, e-posta ve sifreyi
    kabul eder; istekten gelen bir id'ye hic bakmaz.
    ═══════════════════════════════════════════════════════════════════════════ */
+/* TEK PENCERE, DORT GORUNUM (hsCiz ile #hsModal icinde cizilir):
+     hsAna      - profil alanlari + "Giris ve Guvenlik" satirlari
+     hsEposta   - yeni adres + mevcut sifre -> hsEpostaKod: yeni adrese giden kod
+     hsSifre    - mevcut + yeni sifre
+     hsSifreKod - mevcut sifresini hatirlamayan: kayitli e-postaya giden kodla yeni sifre
+   E-posta ve sifre ayri adimlardir: biri kod, biri mevcut sifre ister ve ayri ayri
+   sonuclanir; profil "Kaydet"ine karisirsa hangisinin gectigi belirsiz kalirdi.
+   _hs: kaydedilmemis ad/telefon (gorunum degisince kaybolmasin) + kod tokeni. Sifre tutulmaz. */
+let _hs=null;
 function openProfilModal(){
   const u=CURRENT_USER; if(!u){toast('Oturum bulunamadı','err');return;}
-  const html=`<div class="modal-bg" onclick="if(event.target===this)modalKazaKapat()"><div class="modal" style="max-width:520px"><div class="modal-head"><h3>Hesabım</h3><button class="mini-btn" onclick="closeModal()">x</button></div><div class="modal-body">
-    <div class="frow"><label>Giriş Adı <span class="ibi ibi-sol" tabindex="0">i<span>Giriş adı değişmez - geçmiş kayıtlarınız (rapor girişleri, siparişler, faturalar) buna bağlı. Ekranlarda görünmesini istediğiniz adı aşağıya yazın.</span></span></label>
-      <input value="${esc(u.username)}" readonly style="opacity:.6"></div>
-    <div class="frow"><label>Görünen Ad <span class="ibi ibi-sol" tabindex="0">i<span>Boş bırakılırsa giriş adınız görünür.</span></span></label>
-      <input id="pf_ad" value="${esc(u.ad||'')}" maxlength="60" placeholder="örn. Babur Yılmaz"></div>
-    <div class="frow two"><div><label>Telefon</label><input id="pf_tel" value="${esc(u.tel||'')}" placeholder="+90 ..."></div>
-      <div><label>E-posta</label><input id="pf_email" value="${esc(u.email||'')}" placeholder="ornek@..."></div></div>
-    ${u.meslek?`<div class="frow"><label>Meslek / Unvan <span class="ibi ibi-sol" tabindex="0">i<span>Unvanı yönetici tanımlar.</span></span></label><input value="${esc(u.meslek)}" readonly style="opacity:.6"></div>`:''}
-    <div style="border-top:1px solid var(--line);margin:16px 0 4px"></div>
-    <div class="frow"><label style="color:var(--mute)">Şifre Değiştir <span class="ibi ibi-sol" tabindex="0">i<span>Değiştirmek istemiyorsanız boş bırakın. Şifre değişince diğer cihaz ve tarayıcılardaki oturumlarınız kapanır; bu cihazdaki açık kalır.</span></span></label></div>
-    <div class="frow"><label>Mevcut Şifre</label><input type="password" id="pf_eski" value="" autocomplete="current-password" placeholder="şimdiki şifreniz"></div>
-    <div class="frow two"><div><label>Yeni Şifre</label><input type="password" id="pf_yeni" value="" autocomplete="new-password" placeholder="en az 8 karakter"></div>
-      <div><label>Yeni Şifre (Tekrar)</label><input type="password" id="pf_yeni2" value="" autocomplete="new-password" placeholder="tekrar girin"></div></div>
-    <div style="border-top:1px solid var(--line);margin:16px 0 4px"></div>
-    <div class="frow"><label style="color:var(--mute)">Açık Oturumlar <span class="ibi ibi-sol" tabindex="0">i<span>Hesabınız başka cihaz ya da tarayıcılarda açık kaldıysa (kayıp telefon, ortak bilgisayar) oradaki oturumları kapatır. Bu cihazdaki oturumunuz açık kalır; Kaydet'e basmanız gerekmez.</span></span></label>
-      <button class="btn btn-ghost" type="button" id="pf_digerOturum" onclick="digerOturumlariKapat()">Diğer Tüm Oturumları Kapat</button></div>
-  </div><div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">İptal</button><button class="btn btn-add" onclick="saveProfil()">Kaydet</button></div></div></div>`;
-  document.body.insertAdjacentHTML('beforeend',html);
-  const el=document.getElementById('pf_ad'); if(el) setTimeout(()=>el.focus(),0);
+  _hs={ad:u.ad||'',tel:u.tel||''};
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-bg" onclick="if(event.target===this)modalKazaKapat()"><div class="modal" id="hsModal" style="max-width:520px"></div></div>');
+  const bg=_acikModal();
+  setModalGuard(()=>modalDegistiMi(bg)||!!_hs.kayit||_hs.ad!==(CURRENT_USER.ad||'')||_hs.tel!==(CURRENT_USER.tel||''));
+  hsAna();
 }
+// geri: ana gorunume donen "Geri"; yoksa "İptal" pencereyi kapatir. Enter = gonder
+function hsCiz(o){
+  const m=document.getElementById('hsModal'); if(!m) return;   // islem surerken pencere kapatilmis
+  m.innerHTML=`<div class="modal-head"><h3>${o.baslik}</h3><button class="mini-btn" onclick="closeModal()">x</button></div>
+    <div class="modal-body">${o.govde}<div class="hs-mesaj" id="hs_mesaj" role="status"></div></div>
+    <div class="modal-foot">${o.geri?'<button class="btn btn-ghost" onclick="hsAna()">Geri</button>':'<button class="btn btn-ghost" onclick="closeModal()">İptal</button>'}<button class="btn btn-add" id="hs_gonder">${o.dugme}</button></div>`;
+  m.scrollTop=0;
+  m.querySelector('#hs_gonder').onclick=o.gonder;
+  m.querySelectorAll('input').forEach(el=>el.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); const b=m.querySelector('#hs_gonder'); if(b&&!b.disabled) o.gonder(); } }));
+  const el=o.odak&&document.getElementById(o.odak); if(el) setTimeout(()=>el.focus(),0);
+}
+function hsMesaj(msg,bilgi){ const el=document.getElementById('hs_mesaj'); if(el){ el.textContent=msg||''; el.classList.toggle('bilgi',!!bilgi); } }
+function hsMesgul(m){ const b=document.getElementById('hs_gonder'); if(b){ b.disabled=!!m; b.classList.toggle('bekle',!!m); } }
+function hsAl(id){ const el=document.getElementById(id); return el?(el.value||''):''; }
+function hsAna(){
+  const u=CURRENT_USER; if(!u||!_hs) return;
+  delete _hs.kayit;
+  const satir=(ad,deger,dugme)=>`<div class="hs-satir"><div class="hs-ad"><b>${ad}</b><span>${deger}</span></div>${dugme}</div>`;
+  hsCiz({baslik:'Hesabım',dugme:'Kaydet',gonder:saveProfil,odak:'pf_ad',govde:`
+    <div class="frow two"><div><label>Görünen Ad <span class="ibi ibi-sol" tabindex="0">i<span>Boş bırakılırsa giriş adınız görünür.</span></span></label>
+        <input id="pf_ad" value="${esc(_hs.ad)}" maxlength="60" placeholder="örn. Babur Yılmaz" oninput="_hs.ad=this.value.trim()"></div>
+      <div><label>Telefon</label><input id="pf_tel" value="${esc(_hs.tel)}" maxlength="40" placeholder="+90 ..." autocomplete="tel" oninput="_hs.tel=this.value.trim()"></div></div>
+    <div class="frow${u.meslek?' two':''}"><div><label>Giriş Adı <span class="ibi ibi-sol" tabindex="0">i<span>Giriş adı değişmez - geçmiş kayıtlarınız (rapor girişleri, siparişler, faturalar) buna bağlı. Ekranlarda görünmesini istediğiniz adı yukarıya yazın.</span></span></label>
+        <input value="${esc(u.username)}" readonly style="opacity:.6"></div>
+      ${u.meslek?`<div><label>Meslek / Unvan <span class="ibi ibi-sag" tabindex="0">i<span>Unvanı yönetici tanımlar.</span></span></label><input value="${esc(u.meslek)}" readonly style="opacity:.6"></div>`:''}</div>
+    <div class="hs-bolum">Giriş ve Güvenlik</div>
+    <div class="hs-liste">
+      ${satir('E-posta',u.email?`<span data-cevirme>${esc(u.email)}</span>`:'Eklenmemiş - şifrenizi unutursanız kod gönderilemez',`<button class="btn btn-ghost" type="button" id="hs_epostaBtn" onclick="hsEposta()">${u.email?'Değiştir':'Ekle'}</button>`)}
+      ${satir('Şifre','Değişince diğer cihazlardaki oturumlarınız kapanır','<button class="btn btn-ghost" type="button" id="hs_sifreBtn" onclick="hsSifre()">Değiştir</button>')}
+      ${satir('Açık Oturumlar','Kayıp telefon ya da ortak bilgisayarda açık kaldıysa','<button class="btn btn-ghost" type="button" id="pf_digerOturum" onclick="digerOturumlariKapat()">Diğerlerini Kapat</button>')}
+    </div>`});
+}
+// Sunucudan donen guncel kaydi oturuma isler (ust cubuk ve sayfa yenileme localStorage'daki kopyayi okur)
+async function hsKullaniciIsle(updated){
+  CURRENT_USER=updated; window.CURRENT_USER=updated;
+  try{
+    const sess=JSON.parse(localStorage.getItem('authSession')||'null');
+    if(sess){ sess.user=updated; localStorage.setItem('authSession',JSON.stringify(sess)); }
+  }catch(e){}
+  try{ await kisiDizinYukle(); }catch(e){}
+  if(isAdmin()&&PUSERS){ try{ SB_USERS=await sbGetAllUsers(); }catch(e){} }
+  applyUserChrome(); render();
+}
+
+/* E-POSTA DEGISTIRME (sunucu: api/profil.js epostaIste / epostaDogrula) */
+function hsEposta(yeni,msg){
+  const u=CURRENT_USER; delete _hs.kayit;
+  hsCiz({baslik:u.email?'E-postayı Değiştir':'E-posta Ekle',geri:true,dugme:'Kod Gönder',gonder:hsEpostaIste,odak:yeni?'hs_sifre':'hs_eposta',govde:`
+    <p class="hs-not">Yeni adresinize 6 haneli bir kod göndereceğiz; kodu girene kadar adresiniz değişmez. Bu adresle giriş yapabilir ve şifrenizi yenileyebilirsiniz.</p>
+    ${u.email?`<div class="frow"><label>Şimdiki E-posta</label><input value="${esc(u.email)}" readonly style="opacity:.6"></div>`:''}
+    <div class="frow"><label for="hs_eposta">Yeni E-posta</label><input type="email" id="hs_eposta" value="${esc(yeni||'')}" maxlength="120" autocomplete="email" placeholder="ornek@sirket.com"></div>
+    <div class="frow"><label for="hs_sifre">Mevcut Şifre</label><input type="password" id="hs_sifre" autocomplete="current-password" placeholder="şimdiki şifreniz"></div>`});
+  if(msg) hsMesaj(msg);
+}
+async function hsEpostaIste(){
+  const email=hsAl('hs_eposta').trim(), mevcutSifre=hsAl('hs_sifre');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ hsMesaj('Geçerli bir e-posta adresi girin.'); return; }
+  if(!mevcutSifre){ hsMesaj('Mevcut şifrenizi girin.'); return; }
+  hsMesaj(''); hsMesgul(true);
+  try{
+    const r=await sbEpostaIste({email,mevcutSifre});
+    _hs.kayit=r.kayit; _hs.email=r.email; _hs.dakika=r.dakika;
+    hsEpostaKod();
+  }catch(e){ hsMesaj(e.message||'Kod gönderilemedi.'); hsMesgul(false); }
+}
+function hsEpostaKod(){
+  hsCiz({baslik:'Yeni E-postayı Doğrulayın',geri:true,dugme:'Doğrula',gonder:hsEpostaDogrula,odak:'hs_kod',govde:`
+    <p class="hs-not"><b data-cevirme>${esc(_hs.email)}</b> <span>adresine 6 haneli bir kod gönderdik. Kod ${Number(_hs.dakika)||15} dakika geçerlidir; gelen kutunuzda yoksa gereksiz (spam) klasörüne bakın.</span></p>
+    <div class="frow"><label for="hs_kod">Doğrulama Kodu</label><input id="hs_kod" class="hs-kod" maxlength="20" inputmode="numeric" autocomplete="one-time-code" placeholder="000000"></div>
+    <button type="button" class="hs-link" id="hs_tekrar" onclick="hsEpostaTekrar()">Kodu tekrar gönder</button>`});
+}
+async function hsEpostaTekrar(){
+  const b=document.getElementById('hs_tekrar'); b.disabled=true; hsMesaj('Kod gönderiliyor...',true);
+  try{
+    const r=await sbEpostaIste({kayit:_hs.kayit});
+    _hs.kayit=r.kayit;
+    hsMesaj('Kod yeniden gönderildi - son gelen e-postadaki kodu girin.',true);
+  }catch(e){
+    if(e.code==='bas'){ hsEposta(_hs.email,'Kodun süresi doldu - baştan başlayın.'); return; }
+    hsMesaj(e.message||'Kod gönderilemedi.');
+  }finally{ b.disabled=false; }
+}
+async function hsEpostaDogrula(){
+  const kod=hsAl('hs_kod').replace(/\D/g,'');
+  if(!/^\d{6}$/.test(kod)){ hsMesaj('E-postanıza gelen 6 haneli kodu girin.'); return; }
+  hsMesaj(''); hsMesgul(true);
+  try{
+    const updated=await sbEpostaDogrula({kayit:_hs.kayit,kod});
+    delete _hs.kayit;
+    await hsKullaniciIsle(updated);
+    hsAna(); toast('E-posta adresiniz değişti');
+  }catch(e){
+    if(e.code==='bas'){ hsEposta(_hs.email,'Kodun süresi doldu - baştan başlayın.'); return; }
+    hsMesaj(e.message||'E-posta değiştirilemedi.'); hsMesgul(false);
+  }
+}
+
+/* SIFRE DEGISTIRME. Kural listesi lib/password.js sifreKurallari'nin tarayicida
+   bakilabilen kismidir; son soz sunucudadir (yaygin sifre listesi orada). */
+function hsSifreAlanlari(){
+  return `<div class="frow"><label for="hs_yeni">Yeni Şifre</label><input type="password" id="hs_yeni" autocomplete="new-password" placeholder="en az 8 karakter" oninput="hsKuralCiz()"></div>
+    <div class="frow"><label for="hs_yeni2">Yeni Şifre (Tekrar)</label><input type="password" id="hs_yeni2" autocomplete="new-password" placeholder="tekrar girin" oninput="hsKuralCiz()"></div>
+    <ul class="hs-kural"><li id="hs_k1">En az 8 karakter</li><li id="hs_k2">Giriş adınızdan farklı, tekrar ya da ardışık değil</li><li id="hs_k3">İki kutuya yazılan aynı</li></ul>
+    <label class="hs-goster"><input type="checkbox" data-guard="off" onchange="hsSifreGoster(this.checked)"> <span>Şifreleri göster</span></label>`;
+}
+function hsSifreGoster(ac){ ['hs_eski','hs_yeni','hs_yeni2'].forEach(id=>{ const el=document.getElementById(id); if(el) el.type=ac?'text':'password'; }); }
+function hsKurallar(){
+  const y=hsAl('hs_yeni'), k=String(CURRENT_USER.username||'').toLowerCase();
+  return [y.length>=8, !!y&&y.toLowerCase()!==k&&!/^(.)\1+$/.test(y)&&!/^(12345678|0123456789|987654321|abcdefgh)/.test(y), !!y&&y===hsAl('hs_yeni2')];
+}
+function hsKuralCiz(){ hsKurallar().forEach((t,i)=>{ const li=document.getElementById('hs_k'+(i+1)); if(li) li.classList.toggle('tamam',t); }); }
+function hsYeniSifreHatasi(){
+  const k=hsKurallar();
+  if(!hsAl('hs_yeni')) return 'Yeni şifrenizi girin.';
+  if(!k[0]) return 'Yeni şifre en az 8 karakter olmalı.';
+  if(!k[1]) return 'Yeni şifre giriş adınızla aynı, tek karakterin tekrarı ya da ardışık olamaz.';
+  if(!k[2]) return 'Yeni şifreler birbirini tutmuyor.';
+  return '';
+}
+function hsSifre(){
+  delete _hs.kayit;
+  hsCiz({baslik:'Şifreyi Değiştir',geri:true,dugme:'Şifreyi Değiştir',gonder:hsSifreKaydet,odak:'hs_eski',govde:`
+    <p class="hs-not">Şifreniz değişince diğer cihaz ve tarayıcılardaki oturumlarınız kapanır; bu cihazdaki açık kalır.</p>
+    <input type="text" autocomplete="username" value="${esc(CURRENT_USER.username)}" readonly hidden>
+    <div class="frow"><label for="hs_eski">Mevcut Şifre</label><input type="password" id="hs_eski" autocomplete="current-password" placeholder="şimdiki şifreniz"></div>
+    ${CURRENT_USER.email?'<button type="button" class="hs-link" id="hs_unuttum" onclick="hsSifreUnuttum()">Mevcut şifremi hatırlamıyorum</button>':''}
+    ${hsSifreAlanlari()}`});
+}
+async function hsSifreKaydet(){
+  const eski=hsAl('hs_eski'), yeni=hsAl('hs_yeni');
+  if(!eski){ hsMesaj('Mevcut şifrenizi girin.'); return; }
+  const h=hsYeniSifreHatasi(); if(h){ hsMesaj(h); return; }
+  hsMesaj(''); hsMesgul(true);
+  /* Sunucu diger tum oturumlari kapatir ve bu cihaza yeni token verir. Arada bu
+     cihazin giden bir istegi 401 alirsa kullanici kendi cihazindan da atilmasin
+     diye oturumDustu bastirilir (bkz. _oturumDegisiyor). */
+  _oturumDegisiyor=true;
+  try{
+    const {__token,__ttl,...updated}=await sbProfilGuncelle({mevcutSifre:eski,yeniSifre:yeni});
+    yeniTokenYerlestir(__token,__ttl); _oturumDegisiyor=false;
+    await hsKullaniciIsle(updated);
+    hsAna(); toast('Şifreniz değişti'+(__token?' - diğer cihazlardaki oturumlar kapatıldı':''));
+  }catch(e){
+    _oturumDegisiyor=false;
+    if(e.status===401){ window.oturumDustu(); return; }
+    hsMesaj(e.message||'Şifre değiştirilemedi.'); hsMesgul(false);
+  }
+}
+/* Mevcut sifreyi hatirlamayan: giris ekranindaki "Sifremi Unuttum" ile ayni sunucu
+   yolu (lib/sifreSifirla.js). O yol TUM oturumlari kapatir - bu cihaz da yeniden giris yapar. */
+async function hsSifreUnuttum(tekrar){
+  const b=document.getElementById(tekrar?'hs_tekrar':'hs_unuttum'); if(b) b.disabled=true;
+  hsMesaj('Kod gönderiliyor...',true);
+  try{
+    const r=await sbSifreIste(CURRENT_USER.username);
+    _hs.kayit=r.kayit; _hs.dakika=r.dakika;
+    if(tekrar){ hsMesaj('Kod yeniden gönderildi - son gelen e-postadaki kodu girin.',true); return; }
+    hsCiz({baslik:'Şifreyi Kodla Yenile',geri:true,dugme:'Şifreyi Değiştir',gonder:hsSifreKodKaydet,odak:'hs_kod',govde:`
+      <p class="hs-not"><b data-cevirme>${esc(CURRENT_USER.email)}</b> <span>adresine 6 haneli bir kod gönderdik. Şifreniz değişince bütün oturumlarınız kapanır; bu cihazda da yeni şifrenizle yeniden giriş yaparsınız.</span></p>
+      <div class="frow"><label for="hs_kod">E-postadaki Kod</label><input id="hs_kod" class="hs-kod" maxlength="20" inputmode="numeric" autocomplete="one-time-code" placeholder="000000"></div>
+      <button type="button" class="hs-link" id="hs_tekrar" onclick="hsSifreUnuttum(true)">Kodu tekrar gönder</button>
+      ${hsSifreAlanlari()}`});
+  }catch(e){ hsMesaj(e.message||'Kod gönderilemedi.'); }
+  finally{ if(b) b.disabled=false; }
+}
+async function hsSifreKodKaydet(){
+  const kod=hsAl('hs_kod').replace(/\D/g,'');
+  if(!/^\d{6}$/.test(kod)){ hsMesaj('E-postanıza gelen 6 haneli kodu girin.'); return; }
+  const h=hsYeniSifreHatasi(); if(h){ hsMesaj(h); return; }
+  hsMesaj(''); hsMesgul(true); _oturumDegisiyor=true;   // sonuc gelene kadar 401 bu cihazi atmasin
+  try{
+    await sbSifreYenile({kayit:_hs.kayit,kod,password:hsAl('hs_yeni')});
+    toast('Şifreniz değişti - yeni şifrenizle giriş yapın');
+    try{ localStorage.removeItem('authSession'); }catch(e){}
+    setTimeout(()=>location.reload(),1500);
+  }catch(e){
+    _oturumDegisiyor=false;
+    hsMesaj(e.code==='sure'?'Kodun süresi doldu - "Kodu tekrar gönder" ile yenisini isteyin.':(e.message||'Şifre değiştirilemedi.')); hsMesgul(false);
+  }
+}
+
 /* BU CIHAZ OTURUMDA KALIR. Sunucu sayaci arttirir (api/cikis.js), diger tum
    tokenler bir sonraki isteklerinde reddedilir ve oturumDustu ile login ekranina
    duser. Cevapla gelen YENI token hemen yerlestirilir - eski token artik gecersiz.
@@ -16987,48 +17185,12 @@ function yeniTokenYerlestir(token,ttl){
   }catch(e){}
 }
 async function saveProfil(){
-  const ad=(document.getElementById('pf_ad').value||'').trim();
-  const tel=(document.getElementById('pf_tel').value||'').trim();
-  const email=(document.getElementById('pf_email').value||'').trim();
-  const eski=document.getElementById('pf_eski').value||'';
-  const yeni=document.getElementById('pf_yeni').value||'';
-  const yeni2=document.getElementById('pf_yeni2').value||'';
-  /* SIFRE ALANLARI YA HEP YA HIC. Yarim doldurulmus bir form sessizce
-     "sifre degismedi" diye gecseydi kullanici degistirdigini sanip eski
-     sifreyle kalirdi - fark ettigi an ya giris denemesidir ya da hic. */
-  const sifreIstendi=!!(eski||yeni||yeni2);
-  if(sifreIstendi){
-    if(!eski){toast('Mevcut şifrenizi girin','err');return;}
-    if(!yeni){toast('Yeni şifre girin','err');return;}
-    if(yeni!==yeni2){toast('Yeni şifreler birbirini tutmuyor','err');return;}
-    if(yeni.length<8){toast('Yeni şifre en az 8 karakter olmalı','err');return;}
-  }
-  /* SIFRE DEGISINCE sunucu diger tum oturumlari kapatir ve bu cihaza yeni token
-     verir. Arada bu cihazin giden bir istegi 401 alirsa kullanici kendi
-     cihazindan da atilmasin diye oturumDustu bastirilir (bkz. _oturumDegisiyor). */
-  if(sifreIstendi) _oturumDegisiyor=true;
+  const ad=hsAl('pf_ad').trim(), tel=hsAl('pf_tel').trim();
+  hsMesaj(''); hsMesgul(true);
   try{
-    const payload={ad,tel,email};
-    if(sifreIstendi){ payload.mevcutSifre=eski; payload.yeniSifre=yeni; }
-    const {__token,__ttl,...updated}=await sbProfilGuncelle(payload);
-    yeniTokenYerlestir(__token,__ttl); _oturumDegisiyor=false;
-    /* Oturumdaki kullaniciyi da tazele: ust cubuk adi buradan okur ve sayfa
-       yenilenince localStorage'daki kopya kullanilir - guncellenmezse ad eski
-       haliyle geri gelir. Token yalnizca SIFRE degisince yenilenir (yukarida):
-       gorunen ad tokende tasinmaz. */
-    CURRENT_USER=updated; window.CURRENT_USER=updated;
-    try{
-      const sess=JSON.parse(localStorage.getItem('authSession')||'null');
-      if(sess){ sess.user=updated; localStorage.setItem('authSession',JSON.stringify(sess)); }
-    }catch(e){}
-    await kisiDizinYukle();
-    if(isAdmin()&&PUSERS){ try{ SB_USERS=await sbGetAllUsers(); }catch(e){} }
-    closeModal(); applyUserChrome(); render();
-    toast(sifreIstendi?('Bilgileriniz ve şifreniz güncellendi'+(__token?' - diğer cihazlardaki oturumlar kapatıldı':'')):'Bilgileriniz güncellendi');
-  }catch(e){
-    _oturumDegisiyor=false;
-    toast(e.message||'Güncelleme başarısız','err');
-  }
+    await hsKullaniciIsle(await sbProfilGuncelle({ad,tel}));
+    closeModal(); toast('Bilgileriniz güncellendi');
+  }catch(e){ hsMesaj(e.message||'Güncelleme başarısız'); hsMesgul(false); }
 }
 
 /* ============ BOLUM & SARTNAME TANIMLAMA EKRANI ============ */

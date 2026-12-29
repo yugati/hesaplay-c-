@@ -149,18 +149,37 @@ export async function sbUpdateUser(id, { password, role, sections, buildings, pe
   }))
 }
 
-/* KENDI HESABI - gorunen ad / telefon / e-posta / sifre (api/profil.js).
+/* KENDI HESABI - gorunen ad / telefon / sifre (api/profil.js). E-posta ayri: sbEpostaIste.
    sbUpdateUser'dan AYRI durur cunku o uc YONETICI ister; burasi her kullanicinin
    kendi kaydina, tokendeki kimlikle gider. Sifre degisikliginde mevcutSifre
    zorunludur - acik kalmis bir ekranin hesabi devralmasini engeller.
    Sifre degisince diger tum oturumlar kapanir ve bu cihaza taze token gelir:
    donen nesnede __token/__ttl bulunur (bkz. tokenAyir) ve cagiran yerlestirmelidir. */
-export async function sbProfilGuncelle({ ad, tel, email, mevcutSifre, yeniSifre }) {
+export async function sbProfilGuncelle({ ad, tel, mevcutSifre, yeniSifre }) {
   return tokenAyir(await authFetch('/api/profil', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ad, tel, email, mevcutSifre, yeniSifre }),
+    body: JSON.stringify({ ad, tel, mevcutSifre, yeniSifre }),
   }))
+}
+
+/* KENDI E-POSTASINI DEGISTIRME (api/profil.js POST): sbEpostaIste yeni adrese kod
+   yollatir ve imzali token ({kayit}) doner - ilk istekte {email, mevcutSifre},
+   "Kodu tekrar gonder"de {kayit}. sbEpostaDogrula kodu yollar, guncel kullanici doner. */
+export async function sbEpostaIste({ email, mevcutSifre, kayit }) {
+  return authFetch('/api/profil', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ islem: 'eposta-iste', email, mevcutSifre, kayit }),
+  })
+}
+
+export async function sbEpostaDogrula({ kayit, kod }) {
+  return authFetch('/api/profil', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ islem: 'eposta-dogrula', kayit, kod }),
+  })
 }
 
 /* KISI DIZINI - [{username, ad, meslek}]. Gorunen adi ve unvani COZMEK icin

@@ -1,14 +1,49 @@
 import { supabaseAdmin } from '../lib/supabaseAdmin.js'
-import { requireAuth, signSession, yenilenenTtl } from '../lib/auth.js'
+import { requireAuth, signSession, yenilenenTtl, kayitImzala, kayitCoz } from '../lib/auth.js'
 import { surumBelirle } from '../lib/oturum.js'
 import { verifyPassword, hashPassword, sifreKurallari } from '../lib/password.js'
 import { girisKilitli, hataliDeneme, basariliGiris, istekIp } from '../lib/girisKoruma.js'
 import { denetimYaz } from '../lib/denetim.js'
 import { VARSAYILAN_ORG } from '../lib/org.js'
 import { adUyumlu } from '../lib/adSutunu.js'
-import { epostaKullanimda } from '../lib/kimlik.js'
+import { EPOSTA_KURAL, epostaKullanimda } from '../lib/kimlik.js'
+import { epostaGonder, epostaDegisimHtml, hesapUyariHtml } from '../lib/email.js'
+import { KOD_GECERLILIK_DK, simdikiDilim, epostaKodu, epostaKoduDogru } from '../lib/epostaKodu.js'
 
-// PUT /api/profil - KULLANICININ KENDI hesabi: gorunen ad, telefon, e-posta, sifre.
+function kilitYaniti(res, sn) {
+  const kalan = sn >= 60 ? Math.ceil(sn / 60) + ' dakika' : sn + ' saniye'
+  res.status(429).json({ error: 'Çok fazla hatalı deneme. ' + kalan + ' sonra tekrar deneyin.' })
+}
+
+/* MEVCUT SIFREYI SORAR (sifre ve e-posta degisikligi). Dogruysa true; degilse
+   yaniti kendisi yazar ve false doner.
+   DENEME SINIRI GIRISLE AYNI SAYACI KULLANIR (lib/girisKoruma.js). Bu kutu da bir
+   sifre tahmin kapisidir; sinirsiz birakilsaydi calinmis bir oturumla mevcut sifre
+   rahatca denenebilirdi. Kilit kontrolu bcrypt hesabindan ONCE yapilir - kilitliyken
+   sunucu mesgul edilemesin. */
+async function sifreSor(user, sifre, req, res) {
+  const ip = istekIp(req)
+  const kilit = await girisKilitli(user.username, ip)
+  if (kilit.kilitli) { kilitYaniti(res, kilit.kalanSn); return false }
+  if (!(await verifyPassword(String(sifre), user.password))) {
+    const d = await hataliDeneme(user.username, ip)
+    await denetimYaz(user.org_id || VARSAYILAN_ORG, {
+      user: user.username, role: user.role, action: 'girisHata', ip,
+      detail: 'Profil: mevcut şifre hatalı',
+    })
+    /* 403, 401 DEGIL: istemci (src/supabase.js authFetch) 401'i "oturum dustu"
+       sayip kullaniciyi login ekranina atar - yanlis yazilmis bir mevcut sifre
+       oturumu bitirmemeli. */
+    if (d.kilitSn) kilitYaniti(res, d.kilitSn)
+    else res.status(403).json({ error: 'Mevcut şifre hatalı', code: 'sifre' })
+    return false
+  }
+  await basariliGiris(user.username, ip)
+  return true
+}
+
+// PUT  /api/profil - KULLANICININ KENDI hesabi: gorunen ad, telefon, sifre.
+// POST /api/profil - e-posta degisikligi, iki adim (bkz. epostaIste / epostaDogrula)
 //
 // NEDEN AYRI BIR UC: /api/users/:id requireAdmin ile basliyor, yani bugune kadar
 // sifreyi yalnizca yonetici degistirebiliyordu - kullaniciya atanan sifre elden
@@ -22,7 +57,7 @@ import { epostaKullanimda } from '../lib/kimlik.js'
 // metin olarak yazilmistir (bkz. migration_gorunen_ad.sql). Ad degisikligi
 // 'ad' sutununda durur ve yalnizca gosterimi etkiler.
 export default async function handler(req, res) {
-  if (req.method !== 'PUT') { res.status(405).json({ error: 'Method not allowed' }); return }
+  if (req.method !== 'PUT' && req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return }
 
   const claims = await requireAuth(req)
   if (!claims) { res.status(401).json({ error: 'Oturum geçersiz' }); return }
@@ -41,6 +76,19 @@ export default async function handler(req, res) {
   }
   if (!user) { res.status(404).json({ error: 'Kullanıcı bulunamadı' }); return }
 
+  if (req.method === 'POST') {
+    const islem = (req.body || {}).islem
+    try {
+      if (islem === 'eposta-iste') return await epostaIste(req, res, user)
+      if (islem === 'eposta-dogrula') return await epostaDogrula(req, res, user)
+      res.status(400).json({ error: 'Geçersiz işlem' })
+    } catch (e) {
+      console.error('profil ' + islem + ' başarısız', e)
+      res.status(500).json({ error: 'Sunucu hatası' })
+    }
+    return
+  }
+
   const org = user.org_id || VARSAYILAN_ORG
   const update = {}
   const degisenler = []
@@ -56,15 +104,12 @@ export default async function handler(req, res) {
     if (yeniTel.length > 40) { res.status(400).json({ error: 'Telefon çok uzun' }); return }
     if (yeniTel !== (user.tel || '')) { update.tel = yeniTel; degisenler.push('telefon') }
   }
-  if (email !== undefined) {
-    const yeniMail = String(email).trim()
-    if (yeniMail.length > 120) { res.status(400).json({ error: 'E-posta çok uzun' }); return }
-    if (yeniMail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(yeniMail)) { res.status(400).json({ error: 'E-posta adresi geçersiz' }); return }
-    if (yeniMail !== (user.email || '')) {
-      // E-posta giris kimligidir (api/login.js) - iki hesapta ayni adres olamaz
-      if (await epostaKullanimda(yeniMail, user.id)) { res.status(409).json({ error: 'Bu e-posta başka bir hesapta kayıtlı' }); return }
-      update.email = yeniMail; degisenler.push('e-posta')
-    }
+  /* E-POSTA BURADAN DEGISMEZ: giris kimligidir ve sifre sifirlama kodu oraya gider.
+     Dogrulanmadan degisseydi acik kalmis bir ekrani bulan kisi kendi adresini yazip
+     "Sifremi Unuttum" ile hesabi alabilirdi. Alani hala gonderen eski (yenilenmemis)
+     sayfalarda deger ayniysa sorun yok. */
+  if (email !== undefined && String(email).trim() !== (user.email || '')) {
+    res.status(400).json({ error: 'E-posta değiştirmek için sayfayı yenileyip Hesabım ekranındaki Değiştir düğmesini kullanın' }); return
   }
 
   if (yeniSifre) {
@@ -74,36 +119,7 @@ export default async function handler(req, res) {
        veremeyecegi tek kaniti ister - "bu gercekten hesabin sahibi". */
     if (!mevcutSifre) { res.status(400).json({ error: 'Mevcut şifrenizi girin' }); return }
 
-    /* DENEME SINIRI GIRISLE AYNI SAYACI KULLANIR (lib/girisKoruma.js). Bu kutu
-       da bir sifre tahmin kapisidir; sinirsiz birakilsaydi calinmis bir oturumla
-       mevcut sifre rahatca denenebilirdi. Kilit kontrolu bcrypt hesabindan ONCE
-       yapilir - kilitliyken sunucu mesgul edilemesin. */
-    const ip = istekIp(req)
-    const kilit = await girisKilitli(user.username, ip)
-    if (kilit.kilitli) {
-      const kalan = kilit.kalanSn >= 60 ? Math.ceil(kilit.kalanSn / 60) + ' dakika' : kilit.kalanSn + ' saniye'
-      res.status(429).json({ error: 'Çok fazla hatalı deneme. ' + kalan + ' sonra tekrar deneyin.' }); return
-    }
-
-    const dogru = await verifyPassword(mevcutSifre, user.password)
-    if (!dogru) {
-      const d = await hataliDeneme(user.username, ip)
-      await denetimYaz(org, {
-        user: user.username, role: user.role, action: 'girisHata', ip,
-        detail: 'Profil: mevcut şifre hatalı',
-      })
-      if (d.kilitSn) {
-        const kalan = d.kilitSn >= 60 ? Math.ceil(d.kilitSn / 60) + ' dakika' : d.kilitSn + ' saniye'
-        res.status(429).json({ error: 'Çok fazla hatalı deneme. ' + kalan + ' sonra tekrar deneyin.' })
-      } else {
-        /* 403, 401 DEGIL: istemci (src/supabase.js authFetch) 401'i "oturum dustu"
-           sayip kullaniciyi login ekranina atar - yanlis yazilmis bir mevcut sifre
-           oturumu bitirmemeli. */
-        res.status(403).json({ error: 'Mevcut şifre hatalı' })
-      }
-      return
-    }
-    await basariliGiris(user.username, ip)
+    if (!(await sifreSor(user, mevcutSifre, req, res))) return
 
     // Yeni sifre asgari kuraldan gecer - yonetici ekraniyla ayni esik
     // (api/users.js). Kullanici adi da verilir ki "sifre = kullanici adi"
@@ -148,6 +164,12 @@ export default async function handler(req, res) {
       user: user.username, role: user.role, action: 'profil', ip: istekIp(req),
       detail: 'Kendi profilini güncelledi: ' + degisenler.join(', ') + (yeniSurum !== null ? ' (diğer oturumlar kapatıldı)' : ''),
     })
+    if (update.password && user.email) {
+      await epostaGonder({
+        to: user.email, subject: 'Hesabınızın şifresi değişti',
+        html: hesapUyariHtml({ kullanici: user.username, olay: 'Hesabınızın şifresi değişti' }),
+      })
+    }
     if (yeniSurum !== null) {
       const ttl = yenilenenTtl(claims)
       res.status(200).json({ ...safe, token: signSession(data, ttl, claims.org, claims.tas, claims.bir), ttl })
@@ -158,4 +180,90 @@ export default async function handler(req, res) {
     console.error('profil PUT başarısız', e)
     res.status(500).json({ error: e.message || 'Sunucu hatası' })
   }
+}
+
+function epostaParcalari(uid, email) {
+  return ['eposta-kodu', uid, email.toLowerCase()]
+}
+
+/* E-POSTA DEGISTIRME 1. ADIM. Mevcut sifre sorulur, kod YENI adrese gider: adresi
+   yanlis yazan ya da baskasinin adresini yazan kisi ilerleyemez. Aradaki durum
+   davetle kayittaki gibi imzali tokende durur (lib/auth.js kayitImzala).
+   "Kodu tekrar gonder" sifre yerine ilk adimin tokenini yollar - o token zaten sifre
+   dogrulandigi icin verilmistir, sifrenin tarayicida bekletilmesi gerekmez. */
+async function epostaIste(req, res, user) {
+  const govde = req.body || {}
+  const onceki = govde.kayit ? kayitCoz(govde.kayit) : null
+  const tekrar = !!(onceki && onceki.t === 'eposta' && onceki.uid === user.id)
+  if (govde.kayit && !tekrar) { res.status(400).json({ error: 'Süre doldu. Baştan başlayın.', code: 'bas' }); return }
+
+  const email = String((tekrar ? onceki.email : govde.email) || '').trim()
+  if (email.length > 120 || !EPOSTA_KURAL.test(email)) { res.status(400).json({ error: 'E-posta adresi geçersiz' }); return }
+  if (!tekrar) {
+    if (!govde.mevcutSifre) { res.status(400).json({ error: 'Mevcut şifrenizi girin' }); return }
+    if (!(await sifreSor(user, govde.mevcutSifre, req, res))) return
+  }
+  if (email.toLowerCase() === String(user.email || '').trim().toLowerCase()) { res.status(400).json({ error: 'Bu adres zaten hesabınızda kayıtlı' }); return }
+  // E-posta giris kimligidir (api/login.js) - iki hesapta ayni adres olamaz
+  if (await epostaKullanimda(email, user.id)) { res.status(409).json({ error: 'Bu e-posta başka bir hesapta kayıtlı' }); return }
+
+  // Gonderim sayaci hatali denemeden AYRIDIR (bkz. api/davet.js davetKabul); hesaba baglidir
+  const sayac = ['eposta-kod:' + user.id, 'kod:' + istekIp(req)]
+  const kilit = await girisKilitli(...sayac)
+  if (kilit.kilitli) { kilitYaniti(res, kilit.kalanSn); return }
+
+  const dilim = simdikiDilim()
+  const kod = epostaKodu(epostaParcalari(user.id, email), dilim)
+  const gonderim = await epostaGonder({
+    to: email, subject: 'E-posta doğrulama kodunuz: ' + kod,
+    html: epostaDegisimHtml({ kullanici: user.username, kod, dakika: KOD_GECERLILIK_DK }),
+  })
+  if (!gonderim.sent) {
+    // Yerel gelistirmede (Vercel disi) kod konsola yazilir - bkz. api/davet.js ayni dal
+    if (process.env.VERCEL) { res.status(502).json({ error: 'Doğrulama e-postası gönderilemedi. Yöneticinize haber verin.' }); return }
+    console.warn('profil: e-posta gönderilemedi - YEREL GELİŞTİRME doğrulama kodu (' + email + '): ' + kod)
+  }
+  await hataliDeneme(...sayac)
+  const kayit = { t: 'eposta', uid: user.id, email, eski: user.email || '', dilim }
+  res.status(200).json({ kayit: kayitImzala(kayit, KOD_GECERLILIK_DK * 60), email, dakika: KOD_GECERLILIK_DK })
+}
+
+/* 2. ADIM: kod dogruysa adres degisir ve ESKI adrese haber gider. Token, verildigi
+   andaki eski adrese baglidir - kullanildiktan sonra ikinci kez gecmez. */
+async function epostaDogrula(req, res, user) {
+  const govde = req.body || {}
+  const kod = String(govde.kod || '').replace(/\s/g, '')
+  const kayit = kayitCoz(govde.kayit)
+  if (!kayit || kayit.t !== 'eposta' || kayit.uid !== user.id || kayit.eski !== (user.email || '')) {
+    res.status(400).json({ error: 'Süre doldu. Baştan başlayın.', code: 'bas' }); return
+  }
+  const ip = istekIp(req), sayac = 'eposta:' + user.id
+  const kilit = await girisKilitli(sayac, ip)
+  if (kilit.kilitli) { kilitYaniti(res, kilit.kalanSn); return }
+  if (!epostaKoduDogru(epostaParcalari(user.id, kayit.email), kayit.dilim, kod)) {
+    const d = await hataliDeneme(sayac, ip)
+    if (d.kilitSn) kilitYaniti(res, d.kilitSn)
+    else res.status(400).json({ error: 'Doğrulama kodu hatalı', code: 'kod' })
+    return
+  }
+  // Iki adim arasinda ayni adres baska bir hesaba yazilmis olabilir
+  if (await epostaKullanimda(kayit.email, user.id)) { res.status(409).json({ error: 'Bu e-posta başka bir hesapta kayıtlı' }); return }
+
+  const { data, error } = await supabaseAdmin
+    .from('users').update({ email: kayit.email }).eq('id', user.id).select().single()
+  if (error) throw error
+  await basariliGiris(sayac, ip)
+  await basariliGiris('eposta-kod:' + user.id, 'kod:' + ip)
+  await denetimYaz(user.org_id || VARSAYILAN_ORG, {
+    user: user.username, role: user.role, action: 'profil', ip,
+    detail: 'E-posta adresini doğrulayarak değiştirdi: ' + (user.email || '-') + ' -> ' + kayit.email,
+  })
+  if (user.email) {
+    await epostaGonder({
+      to: user.email, subject: 'Hesabınızın e-posta adresi değişti',
+      html: hesapUyariHtml({ kullanici: user.username, olay: 'Hesabınızın e-posta adresi değişti' }),
+    })
+  }
+  const safe = { ...data }; delete safe.password
+  res.status(200).json(safe)
 }
