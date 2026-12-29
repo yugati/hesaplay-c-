@@ -4740,6 +4740,7 @@ window.DIL_RU={
   "Kod üretilemiyor: firma seçin ya da liste adı yazın":"Код сформировать нельзя: выберите фирму или введите название списка",
   "Kod ve hesap açma linki":"Код и ссылка для создания аккаунта",
   "Kod verildi - tarih ya da firma değişse bile aynı kalır":"Код присвоен — останется тем же, даже если изменятся дата или фирма",
+  "Kod yeniden gönderildi - son gelen e-postadaki kodu girin":"Код отправлен повторно — введите код из последнего письма",
   "Kod verilmeden, yarım haliyle saklar - malzeme satırı ya da kod zorunluluğu yok":"Сохраняет без кода, в незавершённом виде — строки материалов и код не обязательны",
   "kod veya ad ile ara":"поиск по коду или названию",
   "Kod ya da malzeme adı":"Код или название материала",

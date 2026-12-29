@@ -98,10 +98,24 @@ async function davetOnizle(req, res, token) {
   }
 }
 
-// Dogrulama kodunun ozeti kayda (davet + e-posta + tek seferlik 'n') baglidir:
-// ayni kod baska bir kayit tokeninde ayni ozeti vermez.
-function kodOzeti(kayit, kod) {
-  return gizliOzet([kayit.inv, kayit.email.toLowerCase(), kayit.n, kod].join(':'))
+/* DOGRULAMA KODU rastgele degil, davet + e-posta + ZAMAN DILIMINDEN sunucu
+   anahtariyla turetilir: ayni dilimde kac kez istenirse istensin AYNI kod gider.
+   Eskiden her istek yeni kod uretip oncekini gecersiz kiliyordu; e-posta gec
+   gelince ya da telefonda sayfa yenilenip form yeniden doldurulunca kisi elindeki
+   (ilk) kodu giriyor ve "kod hatali" aliyordu.
+   Dilim siniri iki istegin arasina denk gelebilir: tokenin diliminin yaninda bir
+   ONCEKI dilimin kodu da kabul edilir (kodDogru). */
+const DILIM_MS = DOGRULAMA_GECERLILIK_DK * 60 * 1000
+
+function dogrulamaKodu(davetId, email, dilim) {
+  const ozet = gizliOzet(['kayit-kodu', davetId, email.toLowerCase(), dilim].join(':'))
+  return String(parseInt(ozet.slice(0, 12), 16) % 1000000).padStart(6, '0')
+}
+
+function kodDogru(kayit, kod) {
+  if (!/^\d{6}$/.test(kod)) return false
+  return [kayit.dilim, kayit.dilim - 1].some(d =>
+    crypto.timingSafeEqual(Buffer.from(dogrulamaKodu(kayit.inv, kayit.email, d)), Buffer.from(kod)))
 }
 
 /* KAYIT 1. ADIM - form. Gecerli bir davetle gelen kisi adini, kullanici adini,
@@ -112,13 +126,16 @@ function kodOzeti(kayit, kod) {
 
    Aradaki bilgi veritabanina yazilmaz, imzali KAYIT TOKENI olarak istemciye
    doner (bkz. lib/auth.js kayitImzala). "Kodu tekrar gonder" bu ucu ayni formla
-   yeniden cagirir: yeni kod, yeni token.
+   yeniden cagirir: yeni token, ayni kod (bkz. dogrulamaKodu).
 
-   KABA KUVVET: iki ayri sayac, ikisi de lib/girisKoruma.js.
-     davet:<ip>      - gecersiz davet kodu denemeleri (kod tahmini)
-     kayit:<e-posta> - o adrese gonderilen kodlar + /dogrula'daki hatali kodlar.
-                       Gonderimi de sayar ki gecerli bir davet kodu, bir adrese
-                       art arda e-posta yagdirmak icin kullanilamasin. */
+   KABA KUVVET: uc ayri sayac, hepsi lib/girisKoruma.js.
+     davet:<ip>          - gecersiz davet kodu denemeleri (kod tahmini)
+     kayit:<e-posta>     - /dogrula'daki hatali kodlar
+     kayit-kod:<e-posta> - o adrese gonderilen kodlar; gecerli bir davet kodu, bir
+                           adrese art arda e-posta yagdirmak icin kullanilamasin.
+   Gonderim HATALI DENEME DEGILDIR: IP'si de ayri adla ('kod:<ip>') sayilir. Eskiden
+   ayni sayactaydi - 5. istekten sonra dogru kod bile "cok fazla deneme" aliyor, ustelik
+   ayni agdaki herkesin girisi kilitleniyordu. */
 async function davetKabul(req, res, token) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return }
   const govde = req.body || {}
@@ -130,9 +147,9 @@ async function davetKabul(req, res, token) {
 
   const ip = istekIp(req)
   const kilitAnahtari = 'davet:' + ip
-  const kayitAnahtari = 'kayıt:' + email.toLowerCase()
+  const gonderimAnahtari = 'kayıt-kod:' + email.toLowerCase(), gonderimIp = 'kod:' + ip
   let kilit = await girisKilitli(kilitAnahtari, ip)
-  if (!kilit.kilitli) kilit = await girisKilitli(kayitAnahtari, ip)
+  if (!kilit.kilitli) kilit = await girisKilitli(gonderimAnahtari, gonderimIp)
   if (kilit.kilitli) { kilitYaniti(res, kilit.kalanSn); return }
 
   try {
@@ -159,9 +176,9 @@ async function davetKabul(req, res, token) {
     if (ayniAd && ayniAd.length) { res.status(409).json({ error: 'Bu kullanıcı adı zaten var', code: '23505' }); return }
     if (await epostaKullanimda(email)) { res.status(409).json({ error: 'Bu e-posta ile kayıtlı bir hesap zaten var', code: 'eposta' }); return }
 
-    const kod = String(crypto.randomInt(1000000)).padStart(6, '0')
-    const kayit = { inv: davet.id, ad, username, email, ph: await hashPassword(password), n: crypto.randomBytes(8).toString('hex') }
-    kayit.kh = kodOzeti(kayit, kod)
+    const dilim = Math.floor(Date.now() / DILIM_MS)
+    const kod = dogrulamaKodu(davet.id, email, dilim)
+    const kayit = { inv: davet.id, ad, username, email, ph: await hashPassword(password), dilim }
 
     const gonderim = await epostaGonder({
       to: email,
@@ -175,7 +192,7 @@ async function davetKabul(req, res, token) {
       if (process.env.VERCEL) { res.status(502).json({ error: 'Doğrulama e-postası gönderilemedi. Yöneticinize haber verin.' }); return }
       console.warn('davet: e-posta gönderilemedi - YEREL GELİŞTİRME doğrulama kodu (' + email + '): ' + kod)
     }
-    await hataliDeneme(kayitAnahtari, ip)   // gonderim sayaci - bkz. bastaki not
+    await hataliDeneme(gonderimAnahtari, gonderimIp)   // gonderim sayaci - bkz. bastaki not
 
     res.status(200).json({ kayit: kayitImzala(kayit, DOGRULAMA_GECERLILIK_DK * 60), email, dakika: DOGRULAMA_GECERLILIK_DK })
   } catch (e) {
@@ -194,7 +211,8 @@ async function davetDogrula(req, res, token) {
   const kod = String(govde.kod || '').replace(/\s/g, '')
   const kayit = kayitCoz(govde.kayit)
   // kayit.inv: ayni anahtarla imzalanan sifre sifirlama tokeni (lib/sifreSifirla.js) burada gecmez
-  if (!kayit || !kayit.inv || !kod) {
+  // dilim yoksa token bu surumden once verilmistir: kodu yeniden istenir
+  if (!kayit || !kayit.inv || !Number.isInteger(kayit.dilim) || !kod) {
     res.status(400).json({ error: 'Doğrulama süresi doldu. Kodu yeniden isteyin.', code: 'sure' })
     return
   }
@@ -211,8 +229,7 @@ async function davetDogrula(req, res, token) {
       return
     }
 
-    const beklenen = Buffer.from(kayit.kh, 'hex'), gelen = Buffer.from(kodOzeti(kayit, kod), 'hex')
-    if (beklenen.length !== gelen.length || !crypto.timingSafeEqual(beklenen, gelen)) {
+    if (!kodDogru(kayit, kod)) {
       const d = await hataliDeneme(kayitAnahtari, ip)
       if (d.kilitSn) kilitYaniti(res, d.kilitSn)
       else res.status(400).json({ error: 'Doğrulama kodu hatalı', code: 'kod' })
@@ -263,6 +280,7 @@ async function davetDogrula(req, res, token) {
     await supabaseAdmin.from('invites')
       .update({ used_at: new Date().toISOString(), used_by: user.id, email: kayit.email }).eq('id', davet.id)
     await basariliGiris(kayitAnahtari, ip)
+    await basariliGiris('kayıt-kod:' + kayit.email.toLowerCase(), 'kod:' + ip)
 
     const safeUser = { ...user }; delete safeUser.password
     const sessionToken = signSession(safeUser, SESSION_TTL_DEFAULT)
