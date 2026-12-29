@@ -10540,5 +10540,15 @@ window.DIL_RU={
   "Sipariş (kayıt) = ürünün geçtiği farklı sipariş belgesi sayısı - birimler karışık olduğu için miktardan daha dürüst okunur":"Заказ (записи) = число разных документов заказа с этим товаром — единицы бывают разными, поэтому это точнее количества",
   "Listeyi DARALTMAZ, yalnızca düzenler. Sayılar kütüphanenin tamamından gelir: filtre ya da arama değişse de ürünün yanındaki rozet aynı kalır.\\n\\nKullanım = ürünün geçtiği şartname kalemi sayısı.\\nSipariş (miktar) = alınan toplam, iadeler düşülmüş.\\nSipariş (kayıt) = ürünün geçtiği farklı sipariş belgesi sayısı - birimler karışık olduğu için miktardan daha dürüst okunur":"НЕ сужает список, только упорядочивает. Числа берутся по всему справочнику. Применение = число позиций спецификаций с этим товаром. Заказ (количество) = всего получено за вычетом возвратов. Заказ (записи) = число разных документов заказа с этим товаром",
   "Derinlik: düğüme çift tık = o dala dal (kamera iner, dal dışı soluklaşır) · Backspace: bir üst dal · boş alana çift tık: yakınlaş (Alt: uzaklaş) · %# - %#":"Глубина: двойной щелчок по узлу = войти в эту ветвь (камера приближается, остальное тускнеет) · Backspace: на ветвь выше · двойной щелчок по пустому месту: приблизить (Alt: отдалить) · #% - #%",
-  "Oturum açılmamış":"Вход не выполнен"
+  "Oturum açılmamış":"Вход не выполнен",
+  "Yalnızca bugünü görebilirsiniz - Günlük görünümü izni verilmemiş":"Вам виден только сегодняшний день — доступ к просмотру по дням не предоставлен",
+  "Bugün kişi girilmemiş. Yalnızca bugünü görebilirsiniz - Günlük görünümü izni verilmemiş":"Сегодня люди не введены. Вам виден только сегодняшний день — доступ к просмотру по дням не предоставлен",
+  "Günlük Görünümü":"Просмотр по дням",
+  "Günlük İşler'de bugün dışındaki günleri de görebilir":"Может видеть в «Ежедневных делах» и другие дни, кроме сегодняшнего",
+  "İşaretli değilse kişi panodaki Günlük İşler'de yalnızca bugünü görür ve yalnızca bugüne kayıt girer. Proje Malzemesi modülünü görebilen kullanıcılar için geçerlidir":"Если не отмечено, пользователь видит в «Ежедневных делах» на панели только сегодняшний день и вносит записи только за сегодня. Действует для пользователей с доступом к модулю материалов проекта",
+  "Günlük İşler (tüm günler":"Ежедневные дела (все дни",
+  "Bu formu aç":"Открыть эту форму",
+  "Firmanın tümünü aç":"Открыть всё по фирме",
+  "Kişi girilmemiş":"Люди не введены",
+  "TÜMÜ":"ВСЁ"
 };
