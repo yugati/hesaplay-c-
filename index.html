@@ -5900,6 +5900,25 @@ label.gp-tasi input{width:auto;margin:3px 0 0;cursor:pointer;flex:none}
    bu kural daha ozgul oldugu icin onu ezip her seyi sabit amber'e boyardi */
 .ac-item .ac-name mark:not(.mkr){background:var(--amber);color:#1a1200;border-radius:2px;padding:0 1px}
 .ac-item .ac-sub{font-size:11px;color:var(--mute);font-family:var(--mono);margin-top:2px}
+/* telefonda tam ekran arama (bkz. acTelKur) */
+.ac-tel{position:fixed;left:0;right:0;top:0;height:100vh;height:100dvh;z-index:400;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
+html:has(>body>.ac-tel){overflow:hidden}
+.ac-tel-bas{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;background:var(--panel)}
+.ac-tel-bas b{flex:none;font-size:16px}
+.ac-tel-bas span{flex:1 1 0;min-width:0;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ac-tel-bas .mini-btn{margin-left:auto}
+.ac-tel-ara{position:relative;padding:0 12px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.ac-tel-ara svg{position:absolute;left:25px;top:14px;color:var(--mute);pointer-events:none}
+.ac-tel-ara input{width:100%;height:46px;padding:0 12px 0 40px;font-size:16px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--ink);outline:none;-webkit-appearance:none;appearance:none}
+.ac-tel-ara input:focus{border-color:var(--amber)}
+.ac-tel-liste{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:env(safe-area-inset-bottom)}
+.ac-tel .ac-item{gap:12px!important;min-height:64px;padding:10px 16px;background:var(--panel)}
+.ac-tel .ac-item:active{background:var(--hover)}
+.ac-tel .ac-item>img,.ac-tel .ac-item>div:first-child:not(:last-child){width:46px!important;height:46px!important}
+.ac-tel .ac-name{font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.ac-tel .ac-sub{font-family:var(--sans);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.ac-tel .ac-new{padding:14px 16px;font-size:14px}
+.ac-tel-not{padding:14px 16px 18px;font-size:12px;color:var(--mute);text-align:center}
 /* siparis aramasinda "baska bina" satirlari: yanlislikla secilmesin diye acikca ayrisir */
 .ac-item .ac-sub[data-x],.nxb-src-h{letter-spacing:.4px}
 .nxb-src{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:11px 13px}
@@ -41893,14 +41912,14 @@ function openProjeItemModal(){ modalImg=null; modalPdf=null; window._pickSpec=nu
   document.getElementById('f_date').value=new Date().toISOString().slice(0,10);
   document.getElementById('f_bina').onchange=function(){document.getElementById('f_newbina').classList.toggle('hidden',this.value!=='__new');};
 }
-function acItemSpec(){ const el=document.getElementById('f_spec'); el.removeAttribute('readonly'); el.value=''; el.focus();
+function acItemSpec(){ const el=document.getElementById('f_spec'), eski=el.value; el.removeAttribute('readonly'); el.value=''; if(!acTelMi()) el.focus();
   acOpen(el, specLibSrc(), (it,isNew)=>{ if(isNew){ el.setAttribute('readonly',''); return; }
     window._pickSpec={specId:it.specId,code:it.code,ad:it.ad,cat:it.cat,unit:it.unit};
     el.value=it.code+' \u2014 '+it.ad; el.setAttribute('readonly','');
     document.getElementById('f_specinfo').className='lib-match match-found';
     document.getElementById('f_specinfo').textContent=it.code+' · '+it.cat+(it.unit?' · '+it.unit:'');
     setTimeout(()=>{const q=document.getElementById('f_qty');if(q)q.focus();},0);
-  }, false);
+  }, false, null, {baslik:'Malzeme Ara', vazgec:()=>{ el.value=eski; el.setAttribute('readonly',''); }});
 }
 function phIco(){return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15l-5-5L5 21M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><circle cx="9" cy="9" r="2"/></svg>';}
 async function saveProjeItem(){
@@ -51178,7 +51197,7 @@ function mkrGenelPlanla(){ if(MKR.acik&&!_mkrGKare) _mkrGKare=requestAnimationFr
    degisiklik gecis tetiklemesin. */
 function mkrGenelIlgisiz(r){
   const e=r.target.nodeType===1?r.target:r.target.parentElement;
-  return !e||!!e.closest('header,#toasts,.ac-drop');
+  return !e||!!e.closest('header,#toasts,.ac-drop,.ac-tel');
 }
 function mkrGenelIzle(ac){
   if(!document.body) return;
@@ -51203,11 +51222,33 @@ mkrGenelIzle(MKR.acik);
 
 // global aktif autocomplete durumu
 let AC={el:null,drop:null,src:[],onPick:null,allowNew:true,hl:-1,q:''};
-function acOpen(inputEl, src, onPick, allowNew, filtre){
+/* TELEFONDA TAM EKRAN ARAMA (acOpen'in son parametresi: {baslik,alt,vazgec}). Klavye acilinca
+   iOS sayfayi kaydiriyor, kutunun altina asili liste yukari ziplayip kutuyu ortuyor ve iki uc
+   satir gosterebiliyordu. Onun yerine arama kutusu ustte sabit, sonuclar klavyeye kadar butun
+   ekranda. Parmak listede kayinca klavye kapanir. Masaustunde asili liste aynen calisir. */
+function acTelMi(){ return matchMedia('(max-width:767px)').matches; }
+function acTelKur(tel){
+  const p=document.createElement('div'); p.className='ac-tel'; p.setAttribute('role','dialog'); p.setAttribute('aria-modal','true'); p.setAttribute('aria-label',tel.baslik);
+  p.innerHTML=`<div class="ac-tel-bas"><b>${esc(tel.baslik)}</b>${tel.alt?`<span>${esc(tel.alt)}</span>`:''}<button type="button" class="mini-btn" aria-label="Kapat" onclick="acVazgec()">x</button></div>
+    <div class="ac-tel-ara"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4-4"/></svg><input type="search" name="arama" enterkeyhint="search" placeholder="Kod veya ad yazın..." aria-label="${esc(tel.baslik)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
+    <div class="ac-tel-liste"></div>`;
+  const g=p.querySelector('input'), l=p.querySelector('.ac-tel-liste');
+  g.value=AC.q; g._mkrAra=false; AC.tel=tel; AC.panel=p; AC.drop=l; AC.giris=g; AC.y=window.scrollY;
+  l.addEventListener('touchmove',()=>{ if(document.activeElement===g) g.blur(); },{passive:true});
+  document.body.appendChild(p); acTelSigdir();
+  if(window.visualViewport){ visualViewport.addEventListener('resize',acTelSigdir); visualViewport.addEventListener('scroll',acTelSigdir); }
+  acRender(); g.addEventListener('input',acInput); g.addEventListener('keydown',acKey);
+  g.focus({preventScroll:true}); g.select();
+}
+// klavye gorunen alani kuculttukce panel ona uyar
+function acTelSigdir(){ const v=window.visualViewport; if(!v||!AC.panel) return; AC.panel.style.top=v.offsetTop+'px'; AC.panel.style.height=v.height+'px'; }
+function acVazgec(){ const f=AC.tel&&AC.tel.vazgec; acClose(); if(f) f(); }
+function acOpen(inputEl, src, onPick, allowNew, filtre, tel){
   acClose();
   inputEl._mkrAra=false;   // secici alan: degeri secilen urunun adi, arama sorgusu degil (bkz. mkrGenelKutuMu)
   // filtre: (src,q)=>liste - verilmezse acFilter (oda kodu gibi alana ozel siralama icin)
   AC={el:inputEl,src,onPick,allowNew:allowNew!==false,hl:-1,q:inputEl.value,drop:null,filtre:filtre||null};
+  if(tel&&acTelMi()) return acTelKur(tel);
   const drop=document.createElement('div'); drop.className='ac-drop'; AC.drop=drop;
   document.body.appendChild(drop); // GOVDEYE portal - kirpilma ve katmanlama sorunlari icin
   acPos(); acRender();
@@ -51220,7 +51261,7 @@ function acOpen(inputEl, src, onPick, allowNew, filtre){
 }
 // listeyi girdinin altina (yer yoksa ustune) konumlandirir; ekran disina tasmaz
 function acPos(){
-  if(!AC||!AC.drop||!AC.el||!AC.el.isConnected) return;
+  if(!AC||!AC.drop||AC.tel||!AC.el||!AC.el.isConnected) return;
   /* OLCU BIRIMI: getBoundingClientRect ve innerWidth/Height GORSEL piksel verir,
      d.style.* ise zoomlu belgede YEREL piksel sayilir. Once hepsi yerele cevrilir;
      asagidaki tasarim sabitleri (240 / 8 / 10 / 160 / 120 / 300) zaten yereldir. */
@@ -51237,7 +51278,7 @@ function acPos(){
   if(asagi){ d.style.top=(r.bottom+3)+'px'; d.style.bottom='auto'; }
   else { d.style.bottom=(vh-r.top+3)+'px'; d.style.top='auto'; }
 }
-function acInput(e){ AC.q=e.target.value; AC.hl=-1; acRender(); }
+function acInput(e){ AC.q=e.target.value; AC.hl=-1; acRender(); if(AC.tel) AC.drop.scrollTop=0; }
 /* MARKER MODU ACIKKEN acilir liste de isaretlenir (rapor is kalemi, siparis satiri,
    kutuphane secici... hepsi bu listeyi kullanir). Kod cogu zaman ALT satirda
    (Poz · kod · sartname) durdugu icin isaret yalniz ada degil alt satira da konur.
@@ -51257,12 +51298,13 @@ function acRender(){
   if(!AC.drop)return;
   const list=(AC.filtre||acFilter)(AC.src,AC.q);
   let html=list.map((it,i)=>{ const mk=acSatirIsaret(it,AC.q);
-    return `<div class="ac-item ${i===AC.hl?'hl':''}" onmousedown="acPick(${i})" style="${it.img!==undefined?'display:flex;align-items:center;gap:9px':''}">
+    return `<div class="ac-item ${i===AC.hl?'hl':''}" ${AC.tel?'onclick':'onmousedown'}="acPick(${i})" style="${it.img!==undefined?'display:flex;align-items:center;gap:9px':''}">
     ${it.img!==undefined?(it.img?`<img src="${it.img}" style="width:34px;height:34px;border-radius:6px;object-fit:contain;background:#fff;flex-shrink:0">`:`<div style="width:34px;height:34px;border-radius:6px;background:var(--dim)22;display:flex;align-items:center;justify-content:center;flex-shrink:0">${phIcoSm()}</div>`):''}
     <div style="min-width:0;flex:1"><div class="ac-name">${mk.ad}</div>${mk.sub?`<div class="ac-sub">${mk.sub}</div>`:''}${mk.iz}</div></div>`; }).join('');
   if(AC.allowNew && AC.q.trim() && !list.some(it=>it.ad.toLowerCase()===AC.q.trim().toLowerCase()))
-    html+=`<div class="ac-new" onmousedown="acPickNew()">+ "${esc(AC.q.trim())}" yeni olarak ekle</div>`;
+    html+=`<div class="ac-new" ${AC.tel?'onclick':'onmousedown'}="acPickNew()">+ "${esc(AC.q.trim())}" yeni olarak ekle</div>`;
   if(!html) html=`<div class="ac-item" style="color:var(--mute)">Sonuç yok</div>`;
+  if(AC.tel&&list.length>=30&&AC.src.length>list.length) html+=`<div class="ac-tel-not">İlk ${list.length} sonuç görünüyor, aradığınızı bulmak için yazın</div>`;
   AC._list=list; AC.drop.innerHTML=html;
   acPos(); // icerik degisince yukseklik/yon yeniden hesaplanir
 }
@@ -51272,14 +51314,16 @@ function acKey(e){
   if(e.key==='ArrowDown'){ AC.hl=Math.min(n-1,AC.hl+1); acRender(); e.preventDefault(); }
   else if(e.key==='ArrowUp'){ AC.hl=Math.max(0,AC.hl-1); acRender(); e.preventDefault(); }
   else if(e.key==='Enter'){ if(AC.hl>=0){ if(AC.hl<(AC._list||[]).length) acPick(AC.hl); else acPickNew(); e.preventDefault(); } }
-  else if(e.key==='Escape'){ acClose(); }
+  else if(e.key==='Escape'){ acVazgec(); }
 }
 function acPick(i){ const it=AC._list[i]; if(!it)return; const cb=AC.onPick, el=AC.el; acClose(); cb(it.obj||it, false); }
 function acPickNew(){ const q=AC.q.trim(); const cb=AC.onPick; acClose(); cb({ad:q}, true); }
 function acClose(){ if(AC.el){ AC.el.removeEventListener('input',acInput); AC.el.removeEventListener('keydown',acKey); }
   window.removeEventListener('scroll',acPos,true); window.removeEventListener('resize',acPos);
+  if(AC.panel){ if(window.visualViewport){ visualViewport.removeEventListener('resize',acTelSigdir); visualViewport.removeEventListener('scroll',acTelSigdir); }
+    AC.panel.remove(); window.scrollTo(0,AC.y); }
   if(AC.drop)AC.drop.remove(); AC={el:null,drop:null,src:[],onPick:null,allowNew:true,hl:-1,q:'',filtre:null}; }
-document.addEventListener('mousedown',e=>{ if(AC.drop && !e.target.closest('.ac-drop') && e.target!==AC.el) acClose(); });
+document.addEventListener('mousedown',e=>{ if(AC.drop && !e.target.closest('.ac-drop,.ac-tel') && e.target!==AC.el) acClose(); });
 
 /* ===================================================================
    PROJE - SIPARIS / FATURA  (otomatik stok ekleme + akilli arama)
@@ -51370,12 +51414,12 @@ function specLibSrcAll(){
   };});
   return specs.concat(alts);
 }
-function acProje(i){ const el=document.getElementById('pl_ad_'+i); el.removeAttribute('readonly'); el.value=''; el.focus();
+function acProje(i){ const el=document.getElementById('pl_ad_'+i); el.removeAttribute('readonly'); el.value=''; if(!acTelMi()) el.focus();
   acOpen(el, specLibSrcAll(), (it,isNew)=>{ if(isNew){ el.setAttribute('readonly',''); renderPLines(); return; }
     pOrderLines[i]={specId:it.specId,altId:it.altId||'',code:it.code,ad:it.ad,cat:it.cat,unit:it.unit,grup:it.grup||'',img:it.img||null,brand:it.brand||'',qty:pOrderLines[i].qty||''};
     renderPLines();
     setTimeout(()=>{ const rows=document.querySelectorAll('#polines .oline'); const n=rows[i]?rows[i].querySelector('input[type=number]'):null; if(n)n.focus(); },0);
-  }, false);
+  }, false, null, {baslik:'Malzeme Ara', alt:[PBINA,PCAT].filter(Boolean).join(' · '), vazgec:renderPLines});
 }
 function updPLine(i,k,v){ pOrderLines[i][k]=v; }
 function addPLine(){ pOrderLines.push({specId:'',code:'',ad:'',cat:'',unit:'',grup:'',qty:''}); renderPLines(); }
@@ -54050,7 +54094,7 @@ function nordAc(i){
   const el=document.getElementById('nord_ad_'+i); if(!el)return;
   const degis=!!_NORD_DEGIS&&_NORD_DEGIS===NORD.lines[i];
   // degistirme kutusunda yazilmis metin yeniden acilista silinmez
-  el.removeAttribute('readonly'); if(!degis) el.value=NORD.lines[i].raw||''; el.focus(); el.select();
+  el.removeAttribute('readonly'); if(!degis) el.value=NORD.lines[i].raw||''; if(!acTelMi()){ el.focus(); el.select(); }
   // ATAMA modunda arama KAYNAK binanin sartnamesinde yapilir; normal modda bu binada.
   acOpen(el, nordAtama()?nordAtamaSrc():nordSpecSrc(), (it,isNew)=>{
     _NORD_DEGIS=null;   // hangi dal calisirsa calissin satir degistirme halinden cikar
@@ -54075,7 +54119,8 @@ function nordAc(i){
       if(dagitN>1) toast(`Bu ürün ${dagitN} ayrı kalem (özel kod) olarak tanımlı - "Miktarı dağıt" ile paylaştırabilirsiniz`); }
     nordRenderLines();
     setTimeout(()=>{ const rows=document.querySelectorAll('#nordLinesWrap .nord-row:not(.nord-row-head)'); const n=rows[i]&&rows[i].querySelector('input[type=number]'); if(n)n.focus(); },0);
-  }, false);
+  }, false, null, {baslik:degis?'Yeni ürünü seçin':'Malzeme Ara', alt:[NORD.bina,nordSartOzet()].filter(Boolean).join(' · '),
+    vazgec:()=>{ if(degis) nordDegisIptal(); else nordRenderLines(); }});
 }
 // NOT: bilerek <table> DEGIL, div/grid satirlari kullanilir. Bir <table> icine gomulu
 // position:absolute acilir liste (ac-drop), sayfa altindaki position:fixed ozet cubuguyla
