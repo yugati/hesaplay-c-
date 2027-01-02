@@ -10675,5 +10675,7 @@ window.DIL_RU={
   "Bu malzemeye bağlı şartname kalemi yok":"Нет позиций спецификации для этого материала",
   "Bu malzemenin hareketi kalmadı":"У этого материала больше нет движений",
   "Tüm Hareketler ile listeye dönün":"Вернитесь к списку через «Все движения»",
-  "Stok, bina dağılımı, şartname kalemleri ve tüm geçmiş tek sayfada":"Остаток, распределение по зданиям, позиции спецификаций и вся история на одной странице"
+  "Stok, bina dağılımı, şartname kalemleri ve tüm geçmiş tek sayfada":"Остаток, распределение по зданиям, позиции спецификаций и вся история на одной странице",
+  "Excel'den İçe Aktar":"Импорт из Excel",
+  "Excel Çıktısı Al":"Выгрузить в Excel"
 };
