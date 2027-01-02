@@ -4886,6 +4886,14 @@ p.yp-ayar-not{margin:2px 0 8px}
 .modal.drawer .modal-body{flex:1 1 auto;overflow-y:auto;min-height:0}
 .modal.drawer .modal-head{position:sticky;top:0;background:var(--panel);z-index:3}
 .modal.drawer .modal-foot{position:sticky;bottom:0;background:var(--panel);z-index:3}
+/* TELEFONDA PENCERE ACIKKEN ARKADAKI SAYFA DURUR (kunye, form, butun .modal-bg pencereler).
+   Parmak pencerenin sonuna gelince ya da kaymayan bir yerine (baslik, alt cubuk, perde)
+   basinca kaydirma arkadaki sayfaya geciyordu. Pencere kapaninca kilit kendiliginden
+   kalkar, sayfa kaldigi yerdedir. "screen": yazdirma etkilenmesin. JS tarafi: pencereDokun. */
+@media screen and (max-width:767px){
+  html:has(>body>.modal-bg),html:has(>body>.alt-modal-bg){overflow:hidden}
+  .modal-bg>.modal,.alt-modal-bg>.modal,.modal.drawer .modal-body{overscroll-behavior:contain}
+}
 @keyframes drawerIn{from{transform:translateX(48px);opacity:0}to{transform:translateX(0);opacity:1}}
 @media(max-width:700px){.modal.drawer{max-width:100%}}
 @media (prefers-reduced-motion:reduce){.modal.drawer{animation:none}}
@@ -41214,6 +41222,27 @@ function _lbClose(){ const d=document.querySelector('.lightbox'); if(d)d.remove(
 function closeModal(){ if(window._binaViewer){ window._binaViewer.dispose(); window._binaViewer=null; } window._modalGuard=null; document.querySelectorAll('.modal-bg').forEach(m=>m.remove()); modalImg=null; modalImg2=null; modalImgEk=[null,null,null]; modalPdf=null; modalTags=[]; modalAltCodes=[]; modalPiyasa=[]; modalVaryant={alanlar:[],satirlar:[]}; _rDayOpen=null; _mdpEdit=false; _mdpRows=null;
   // Kat Panelinden gecici olarak ayrilindiysa (rapor gunu goruntuleme) panele geri don
   if(window._KATPBACK){ window._KATPBACK=0; if(typeof _KATP!=='undefined'&&_KATP) renderKatPanel(); } }
+
+/* ---------- TELEFONDA PENCERE ACIKKEN ARKADAKI SAYFA KAYMASIN ----------
+   CSS kilidini her telefon tarayicisi tam uygulamaz; parmagin altinda pencere icinde
+   kayacak bir alan yoksa hareket burada durdurulur. Yazi kutulari, kaydirma cubugu,
+   cizim alani ve iki parmakla yakinlastirma serbesttir. Dinleyici yalniz acik pencereye
+   baglanir: sayfanin normal kaydirmasi yavaslamaz. */
+function pencereDokun(e){
+  if(!e.cancelable||e.touches.length!==1||window.innerWidth>767) return;
+  const bg=e.currentTarget; let t=e.target;
+  if(t.closest&&t.closest('input,textarea,select,canvas,[contenteditable="true"]')) return;
+  for(;t&&t!==bg;t=t.parentElement){
+    const dik=t.scrollHeight>t.clientHeight+1, yan=t.scrollWidth>t.clientWidth+1;
+    if(!dik&&!yan) continue;
+    const c=getComputedStyle(t);
+    if((dik&&/auto|scroll/.test(c.overflowY))||(yan&&/auto|scroll/.test(c.overflowX))) return;
+  }
+  e.preventDefault();
+}
+new MutationObserver(ks=>{ for(const k of ks) for(const n of k.addedNodes)
+  if(n.nodeType===1&&n.matches('.modal-bg,.alt-modal-bg')) n.addEventListener('touchmove',pencereDokun,{passive:false});
+}).observe(document.body,{childList:true});
 
 /* ---------- KAZA ILE KAPANMA KORUMASI (shared) ----------
    Form doldurulduktan sonra modal disina tiklamak veya Esc'e basmak girilen bilgiyi siliyordu.
