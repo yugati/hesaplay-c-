@@ -10686,5 +10686,15 @@ window.DIL_RU={
   "Excel Çıktısı Al":"Выгрузить в Excel",
   "Sayfadakilerin tümünü seç":"Выбрать всё на странице",
   "Marka Ekle":"Добавить марку",
-  "Grup özellikleri":"Свойства группы"
+  "Grup özellikleri":"Свойства группы",
+  "Bina listesi Binalar'dan, firma listesi Şirketler'den gelir": "Список зданий берётся из раздела «Здания», список фирм — из раздела «Компании»",
+  "Varsa her başlık/oda için gece kişi dağılımını da girin": "Если была, укажите и распределение ночных людей по каждому заголовку/помещению",
+  "Odasız - metne tek satır yazılır": "Без помещений — в текст пишется одной строкой",
+  "Hiçbir binaya ait olmayan çalışanlar (genel saha, ambar) burada girilir. Binaya bağlı başlıklar için üstteki Bina kutusundan binayı seçin": "Здесь вносятся работники, не относящиеся ни к одному зданию (общая площадка, склад). Для заголовков, привязанных к зданию, выберите здание в поле «Здание» выше",
+  "Aramayı daraltır": "Сужает поиск",
+  "Aramayı daraltır. Bir fatura birkaç şartnameye ait kalem taşıyorsa": "Сужает поиск. Если счёт содержит позиции нескольких спецификаций, включите",
+  "kutusunu açın: arama seçilen şartnamelerin tamamında yapılır. Hiçbiri seçilmezse tüm kalemlerde aranır": "— поиск идёт по всем выбранным спецификациям. Если ничего не выбрано, поиск идёт по всем позициям",
+  "Malzemenin tanımlı olduğu bina": "Здание, в котором определён материал",
+  "Karşılık kalemler buraya açılır": "Соответствующие позиции создаются здесь",
+  "Tedarik kaynağı": "Источник поставки"
 };
