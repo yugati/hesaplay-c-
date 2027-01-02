@@ -10677,5 +10677,8 @@ window.DIL_RU={
   "Tüm Hareketler ile listeye dönün":"Вернитесь к списку через «Все движения»",
   "Stok, bina dağılımı, şartname kalemleri ve tüm geçmiş tek sayfada":"Остаток, распределение по зданиям, позиции спецификаций и вся история на одной странице",
   "Excel'den İçe Aktar":"Импорт из Excel",
-  "Excel Çıktısı Al":"Выгрузить в Excel"
+  "Excel Çıktısı Al":"Выгрузить в Excel",
+  "Sayfadakilerin tümünü seç":"Выбрать всё на странице",
+  "Marka Ekle":"Добавить марку",
+  "Grup özellikleri":"Свойства группы"
 };
