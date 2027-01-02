@@ -40419,10 +40419,14 @@ function pjUst(sol,suz,seyrek,ana){
   const oky=PBINA&&can('editSpec',{bina:PBINA});
   return `<div class="pj-ust">${sol}<div class="pj-dugme">${suz}${seyrek}${oky?`<button class="btn btn-ghost tel-seyrek pj-oky${okyBekleyenSayisi(PBINA)?' bek':''}" onclick="openOzelKodYukle()">${icoXls()}Özel Kod Yükle</button>`:''}${ana}${telDahaBtn('Diğer')}</div></div>`;
 }
+// ekrandaki arama ve suzgec: liste ve Excel ayni kumeyi kullanir
+function psipSuz(orders){
+  const F=psipD(), fBas=F.from?new Date(F.from+'T00:00:00').getTime():0, fBit=F.to?new Date(F.to+'T23:59:59').getTime():0;
+  return orders.filter(o=>(!F.comp||orderCompany(o)===F.comp)&&(!fBas||(o.date||0)>=fBas)&&(!fBit||(o.date||0)<=fBit)).filter(o=>!SEARCH||matchText((o.no||'')+' '+(o.bina||'')+' '+(o.grup||'')+' '+orderCompany(o)+' '+o.lines.map(l=>l.ad+' '+l.code).join(' '), SEARCH));
+}
 function renderProjeOrders(){
   const orders=pOrders().slice().sort((a,b)=>(b.date||0)-(a.date||0));
-  const F=psipD(), fBas=F.from?new Date(F.from+'T00:00:00').getTime():0, fBit=F.to?new Date(F.to+'T23:59:59').getTime():0;
-  const fs=orders.filter(o=>(!F.comp||orderCompany(o)===F.comp)&&(!fBas||(o.date||0)>=fBas)&&(!fBit||(o.date||0)<=fBit)).filter(o=>!SEARCH||matchText((o.no||'')+' '+(o.bina||'')+' '+(o.grup||'')+' '+orderCompany(o)+' '+o.lines.map(l=>l.ad+' '+l.code).join(' '), SEARCH));
+  const F=psipD(), fs=psipSuz(orders);
   // ozet EKRANDAKI siparisleri sayar (suzgec acikken suzulmus kume)
   const fLines=fs.reduce((s,o)=>s+o.lines.length,0);
   const fQty=fs.reduce((s,o)=>s+o.lines.reduce((x,l)=>x+(Number(l.qty)||0),0),0);
@@ -40438,7 +40442,7 @@ function renderProjeOrders(){
   const ozet=`<div class="ord-sumline"><b>${fmtNum(fs.length)}</b> sipariş · <b>${fmtNum(fLines)}</b> kalem · <b>${fmtNum(fQty)}</b> birim${anyF?` <span class="t-meta">(${fmtNum(orders.length)} sipariş içinden filtrelendi)</span>`:''}</div>`;
   const taslak=draftsGet('order').length;
   const ust=pjUst(ozet,telSuzBtn('psip',suzN),
-    `${taslak?`<button class="btn btn-ghost tel-seyrek" onclick="openDraftsModal('order')" title="Yarım kalan siparişler">${icoDoc()} Taslaklar (${taslak})</button>`:''}<button class="btn btn-grid tel-seyrek" onclick="exportOrdersExcel()" title="Bütün binaların siparişleri, satır satır Excel">${icoXls()} Sipariş Raporu</button>`,
+    `${taslak?`<button class="btn btn-ghost tel-seyrek" onclick="openDraftsModal('order')" title="Yarım kalan siparişler">${icoDoc()} Taslaklar (${taslak})</button>`:''}<button class="btn btn-ghost tel-seyrek" onclick="exportOrdersExcel(true)" title="Bütün binaların siparişleri, satır satır Excel">${icoXls()} Bütün Binalar (Excel)</button><button class="btn btn-grid tel-seyrek" onclick="exportOrdersExcel()" title="Ekrandaki siparişlerin bu şartnameye ait satırları">${icoXls()} Sipariş Raporu</button>`,
     `<button class="btn btn-order pj-ana" onclick="openProjeOrderModal()">${icoDoc()} Sipariş / Fatura Gir</button>`);
   let cards='';
   if(fs.length===0){
@@ -41485,8 +41489,13 @@ async function delProjeOrder(id){ if(!guard('delete'))return;
   DB.proje.orders=DB.proje.orders.filter(x=>x.id!==id);
   closeModal(); render(); toast("Sipariş silindi");
 }
-function exportOrdersExcel(){
-  const orders=DB.proje.orders||[]; if(!orders.length){toast("Sipariş yok","err");return;}
+// bu sartnameye (ya da "Tum Sartnameler"de bu bolume) ait siparis satiri mi - pOrders ile ayni kural
+function pSatirMi(o,l){ const sp=DB.proje.specs.find(s=>s.id===l.specId);
+  return PSPEC==='__all'?!!(sp&&sp.cat===PCAT):((l.grup||o.grup)===PSPEC||!!(sp&&specGroupKey(sp)===PSPEC)); }
+function pDosyaAdi(ad){ return ciktiAdi([ad,PBINA,PSPEC==='__all'?PCAT:PSPEC,new Date().toISOString().slice(0,10)],'xlsx'); }
+// tumu: butun binalar. Yoksa EKRANDAKI siparisler ve yalniz bu sartnamenin satirlari
+function exportOrdersExcel(tumu){
+  const orders=tumu?(DB.proje.orders||[]):psipSuz(pOrders()); if(!orders.length){toast("Sipariş yok","err");return;}
   const wb=XLSX.utils.book_new();
   // Atama sutunlari: atama siparisi normal siparisten ayirt edilebilsin ve malzemenin
   // hangi sartnameden referans alindigi disari aktarilan dosyada da gorunsun.
@@ -41499,7 +41508,7 @@ function exportOrdersExcel(){
   const rows=[["Sipariş No","Tarih","Bina","Sirket","Spesifikasyon","Fatura Satırı","Spek No","Malzeme","Miktar","Birim","Sipariş Türü","Kaynak Bina","Kaynak Şartname","Atama Nedeni","Tedarik Bina","Tedarik Şartname","Tedarik Notu","Özel Kod","Özel Kod Katı"]];
   orders.slice().sort((a,b)=>(b.date||0)-(a.date||0)).forEach(o=>{
     const at=o.tur==='atama';
-    o.lines.forEach((l,li)=>{ const pay=orderTedarikPaylari(o,l); const oz=ozelPaylari(l);
+    o.lines.forEach((l,li)=>{ if(!tumu&&!pSatirMi(o,l)) return; const pay=orderTedarikPaylari(o,l); const oz=ozelPaylari(l);
       // OZEL KOD KIRILIMI varsa her kod AYRI SATIR olur - tedarik kirilimindaki gerekcenin
       // aynisi: tek satira liste yazilsaydi koda gore filtreleyip toplam alinamazdi.
       // Iki kirilim ayni satirda bulunamadigi icin (bkz. nordOzelOpen) carpim/mukerrer sayim olmaz.
@@ -41519,16 +41528,17 @@ function exportOrdersExcel(){
     });
   });
   const ws=XLSX.utils.aoa_to_sheet(rows); ws['!cols']=[{wch:16},{wch:12},{wch:10},{wch:20},{wch:16},{wch:13},{wch:14},{wch:40},{wch:10},{wch:8},{wch:12},{wch:12},{wch:20},{wch:34},{wch:12},{wch:26},{wch:30},{wch:18},{wch:22}];
-  XLSX.utils.book_append_sheet(wb,ws,"Siparişler"); XLSX.writeFile(wb,`Proje Siparişler ${new Date().toISOString().slice(0,10)}.xlsx`); toast("Sipariş raporu indirildi");
+  XLSX.utils.book_append_sheet(wb,ws,"Siparişler"); XLSX.writeFile(wb,tumu?`Proje Siparişler ${new Date().toISOString().slice(0,10)}.xlsx`:pDosyaAdi('Siparişler')); toast("Sipariş raporu indirildi");
 }
 function icoChevron(){ return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px"><path d="M9 18l6-6-6-6"/></svg>'; }
 function icoGridSm(){ return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>'; }
 function icoListSm(){ return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg>'; }
 function setLogView(v){ LOGVIEW=v; SEARCH=""; render(); }
+function pStokSuz(){ return pItems().filter(it=>!SEARCH||matchText(it.name+' '+(it.code||'')+' '+(it.order||''),SEARCH)); }
 function renderProjeLog(){
   const hepsi=pItems();
   const gor=`<div class="seg pj-gor"><button type="button" class="${LOGVIEW==='akis'?'on':''}" onclick="setLogView('akis')">Hareket Akışı</button><button type="button" class="${LOGVIEW==='stok'?'on':''}" onclick="setLogView('stok')">Stok Özeti</button></div>`;
-  const xls=`<button class="btn btn-grid tel-seyrek" onclick="exportProjeExcel()" title="Bütün binaların malzeme özeti ve hareketleri">${icoXls()} Excel Raporu</button>`;
+  const xls=`<button class="btn btn-ghost tel-seyrek" onclick="exportProjeExcel(true)" title="Bütün binaların malzeme özeti ve hareketleri">${icoXls()} Bütün Binalar (Excel)</button><button class="btn btn-grid tel-seyrek" onclick="exportProjeExcel()" title="Ekrandaki listenin malzeme özeti ve hareketleri">${icoXls()} Excel Raporu</button>`;
   const ekle=`<button class="btn btn-add pj-ana" onclick="openProjeItemModal()">${icoPlus()} Malzeme Ekle</button>`;
   if(LOGVIEW!=='stok'){
     // HAREKET AKISI: Malzeme Hareketleri sayfasiyla ayni tablo, yalniz bu sartnamenin kayitlari
@@ -41537,7 +41547,7 @@ function renderProjeLog(){
       ust:pjUst(gor,telSuzBtn('phar',f.from||f.to?1:0),xls,ekle)})}</div>`;
   }
   // MALZEME BAZINDA STOK OZETI
-  const items=hepsi.filter(it=>!SEARCH||matchText(it.name+' '+(it.code||'')+' '+(it.order||''),SEARCH));
+  const items=pStokSuz();
   const groups=groupByMaterial(items);
   const withImg=items.filter(i=>i.img).length, withPdf=items.filter(i=>itemPdf(i)).length;
   let rows='';
@@ -44367,9 +44377,12 @@ async function delOrder(id){ const o=DB.gecici.orders.find(x=>x.id===id); if(!o)
 }
 
 /* ---------- EXCEL EXPORTS ---------- */
-function exportProjeExcel(){
-  const items=DB.proje.items; if(items.length===0){toast("Veri yok","err");return;}
-  const groups=groupByMaterial(items); const wb=XLSX.utils.book_new();
+// tumu: butun binalar. Yoksa EKRANDAKI liste; Ozet'teki stok, listede gecen malzemelerin bu
+// sartnamedeki BUTUN hareketlerinden hesaplanir (yalniz cikanlar suzulunce stok eksi cikmasin)
+function exportProjeExcel(tumu){
+  const items=tumu?DB.proje.items:(LOGVIEW==='stok'?pStokSuz():hrkSuz(pItems())); if(items.length===0){toast("Veri yok","err");return;}
+  const mal=tumu?null:new Set(items.map(hrkAnahtar));
+  const groups=groupByMaterial(tumu?items:pItems().filter(e=>mal.has(hrkAnahtar(e)))); const wb=XLSX.utils.book_new();
   const sum=[["Malzeme","Kategori","Bina(lar)","Birim","Giren","Çıkan","Mevcut","Hareket","Tarihler","Sipariş No'lari"]];
   groups.forEach(g=>{ const binas=[...new Set(g.entries.map(e=>e.bina).filter(Boolean))]; sum.push([g.name,g.cat||'',binas.join(', '),birimAd(g.unit),g.giren,g.cikan,g.total,g.entries.length,[...new Set(g.entries.map(e=>fmtDate(e.date)))].join(', '),[...new Set(g.entries.map(e=>e.order).filter(Boolean))].join(', ')]); });
   const ws1=XLSX.utils.aoa_to_sheet(sum); ws1['!cols']=[{wch:34},{wch:14},{wch:18},{wch:10},{wch:10},{wch:10},{wch:10},{wch:9},{wch:30},{wch:24}];
@@ -44377,8 +44390,8 @@ function exportProjeExcel(){
   const det=[["Tarih","Tip","Bina","Malzeme","Kategori","Miktar","Birim","Sipariş/Sevk No","Not","Foto","PDF"]];
   items.slice().sort((a,b)=>b.date-a.date).forEach(it=>det.push([fmtDate(it.date),it.type==='out'?'ÇIKIŞ':(it.type==='iade'?'İADE':'GİRİŞ'),it.bina||'',it.name,it.cat||'',(it.type==='out'?-1:1)*Number(it.qty),birimAd(it.unit),it.order||'',it.note||'',it.img?'Var':'-',(itemPdf(it)||{}).name||'-']));
   const ws2=XLSX.utils.aoa_to_sheet(det); ws2['!cols']=[{wch:12},{wch:8},{wch:10},{wch:34},{wch:14},{wch:10},{wch:8},{wch:18},{wch:26},{wch:7},{wch:18}];
-  XLSX.utils.book_append_sheet(wb,ws2,"Tüm Hareketler");
-  XLSX.writeFile(wb,`Proje Malzeme ${new Date().toISOString().slice(0,10)}.xlsx`); toast("Excel raporu indirildi");
+  XLSX.utils.book_append_sheet(wb,ws2,tumu?"Tüm Hareketler":"Hareketler");
+  XLSX.writeFile(wb,tumu?`Proje Malzeme ${new Date().toISOString().slice(0,10)}.xlsx`:pDosyaAdi('Malzeme Hareketleri')); toast("Excel raporu indirildi");
 }
 function exportLibExcel(){
   const lib=DB.gecici.lib; if(lib.length===0){toast("Veri yok","err");return;}
