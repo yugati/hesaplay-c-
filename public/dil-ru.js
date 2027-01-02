@@ -10696,5 +10696,19 @@ window.DIL_RU={
   "kutusunu açın: arama seçilen şartnamelerin tamamında yapılır. Hiçbiri seçilmezse tüm kalemlerde aranır": "— поиск идёт по всем выбранным спецификациям. Если ничего не выбрано, поиск идёт по всем позициям",
   "Malzemenin tanımlı olduğu bina": "Здание, в котором определён материал",
   "Karşılık kalemler buraya açılır": "Соответствующие позиции создаются здесь",
-  "Tedarik kaynağı": "Источник поставки"
+  "Tedarik kaynağı": "Источник поставки",
+  "Rapor Çıktısı (PDF": "Вывод отчёта (PDF",
+  "Seçili gün": "Выбранный день",
+  "Bu ay": "Этот месяц",
+  "Son # gün": "Последние # дней",
+  "Görseller": "Изображения",
+  "Basılacak": "Будет выведено",
+  "Görev fotoğraflarını / ekran görüntülerini ekle": "Добавить фото / снимки экрана задач",
+  "Seçilen günlerin kayıtları sade, yatay bir A4 belge olarak yeni pencerede açılır; oradaki \"Yazdır / PDF olarak kaydet\" ile dosyaya alınır": "Записи выбранных дней открываются в новом окне как простой горизонтальный документ A4; там их можно сохранить через «Печать / Сохранить как PDF»",
+  "Birden fazla kat seçilebilir": "Можно выбрать несколько этажей",
+  "Opsiyonel - birden fazla eklenebilir": "Необязательно — можно добавить несколько",
+  "Bu binada kat yok": "В этом здании нет этажей",
+  "Bu binada şartname yok": "В этом здании нет спецификаций",
+  "Fotoğraf çekin ya da seçin": "Сделайте или выберите фото",
+  "en fazla # görsel": "не более # изображений"
 };
